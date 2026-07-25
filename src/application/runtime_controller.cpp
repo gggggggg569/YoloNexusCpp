@@ -10,8 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include <opencv2/imgproc.hpp>
-
 #include "core/capture/source_catalog.h"
 #include "core/display/d3d_display.h"
 #include "core/display/preview_window.h"
@@ -83,8 +81,7 @@ bool RenderLatestFrame(
     const bool presents_new_detection =
         detection_revision != 0 && detection_revision != displayed_detection_revision;
     if (displayed_frame_id != uploaded_frame_id || presents_new_detection) {
-        cv::Mat display_frame;
-        cv::resize(displayed_frame->bgr, display_frame, {window_width, window_height});
+        cv::Mat display_frame = displayed_frame->bgr.clone();
         DrawOverlay(
             display_frame,
             detections_copy,

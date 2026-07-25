@@ -1,19 +1,43 @@
 #include "camera_capture.h"
 
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <objbase.h>
+
 #include <chrono>
 #include <stdexcept>
 
+#include "source_catalog.h"
+
 namespace yolo_nexus {
+
+CameraCapture::~CameraCapture() {
+    capture_.release();
+    if (com_initialized_) {
+        CoUninitialize();
+    }
+}
 
 void CameraCapture::Init(const CaptureSourceDescriptor& descriptor) {
     constexpr char prefix[] = "camera:";
     if (descriptor.id.rfind(prefix, 0) != 0) {
         throw std::invalid_argument("Invalid camera source identifier: " + descriptor.id);
     }
-    const int index = std::stoi(descriptor.id.substr(sizeof(prefix) - 1));
+    if (!com_initialized_) {
+        const HRESULT result = CoInitializeEx(
+            nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        if (FAILED(result) && result != RPC_E_CHANGED_MODE) {
+            throw std::runtime_error("Cannot initialize COM for camera capture.");
+        }
+        com_initialized_ = SUCCEEDED(result);
+    }
 
+    const int index = ResolveCameraIndex(descriptor);
     capture_.release();
-    if (!capture_.open(index, cv::CAP_DSHOW) && !capture_.open(index, cv::CAP_ANY)) {
+    if (!capture_.open(index, cv::CAP_DSHOW)) {
+        capture_.release();
+    }
+    if (!capture_.isOpened() && !capture_.open(index, cv::CAP_MSMF)) {
         throw std::runtime_error("Cannot open camera: " + descriptor.name);
     }
     capture_.set(cv::CAP_PROP_BUFFERSIZE, 1.0);

@@ -8,8 +8,10 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <sstream>
+#include <stdexcept>
 #include <string_view>
 
 #include "camera_capture.h"
@@ -151,9 +153,25 @@ std::vector<CaptureSourceDescriptor> EnumerateCameras() {
                     }
                     VariantClear(&value);
                 }
+
+                std::string stable_id;
+                Microsoft::WRL::ComPtr<IBindCtx> bind_context;
+                LPOLESTR display_name = nullptr;
+                if (SUCCEEDED(CreateBindCtx(0, &bind_context)) &&
+                    SUCCEEDED(moniker->GetDisplayName(
+                        bind_context.Get(), nullptr, &display_name)) &&
+                    display_name != nullptr) {
+                    stable_id = WideToUtf8(display_name);
+                    CoTaskMemFree(display_name);
+                }
+
+                std::string id = "camera:" + std::to_string(camera_index);
+                if (!stable_id.empty()) {
+                    id += ':' + stable_id;
+                }
                 result.push_back({
                     CaptureSourceKind::Camera,
-                    "camera:" + std::to_string(camera_index),
+                    std::move(id),
                     friendly_name});
                 ++camera_index;
                 moniker.Reset();
@@ -176,6 +194,60 @@ std::vector<CaptureSourceDescriptor> EnumerateCaptureSources() {
     result.insert(result.end(), windows.begin(), windows.end());
     result.insert(result.end(), cameras.begin(), cameras.end());
     return result;
+}
+
+int ResolveCameraIndex(const CaptureSourceDescriptor& descriptor) {
+    constexpr std::string_view prefix = "camera:";
+    if (descriptor.kind != CaptureSourceKind::Camera ||
+        !std::string_view(descriptor.id).starts_with(prefix)) {
+        throw std::invalid_argument(
+            "Invalid camera source identifier: " + descriptor.id);
+    }
+
+    const std::string_view value(descriptor.id);
+    const std::size_t separator = value.find(':', prefix.size());
+    const std::string_view index_text = value.substr(
+        prefix.size(), separator == std::string_view::npos
+            ? std::string_view::npos
+            : separator - prefix.size());
+    int fallback_index = -1;
+    const auto conversion = std::from_chars(
+        index_text.data(), index_text.data() + index_text.size(), fallback_index);
+    if (conversion.ec != std::errc{} ||
+        conversion.ptr != index_text.data() + index_text.size() ||
+        fallback_index < 0) {
+        throw std::invalid_argument(
+            "Invalid camera source identifier: " + descriptor.id);
+    }
+
+    if (separator == std::string_view::npos) {
+        return fallback_index;
+    }
+
+    const std::string_view stable_id = value.substr(separator + 1);
+    for (const CaptureSourceDescriptor& current : EnumerateCameras()) {
+        const std::string_view current_id(current.id);
+        const std::size_t current_separator =
+            current_id.find(':', prefix.size());
+        if (current_separator != std::string_view::npos &&
+            current_id.substr(current_separator + 1) == stable_id) {
+            const std::string_view current_index_text = current_id.substr(
+                prefix.size(), current_separator - prefix.size());
+            int current_index = -1;
+            const auto current_conversion = std::from_chars(
+                current_index_text.data(),
+                current_index_text.data() + current_index_text.size(),
+                current_index);
+            if (current_conversion.ec == std::errc{} &&
+                current_conversion.ptr ==
+                    current_index_text.data() + current_index_text.size()) {
+                return current_index;
+            }
+        }
+    }
+
+    throw std::runtime_error(
+        "Camera was disconnected before it could be opened: " + descriptor.name);
 }
 
 std::unique_ptr<ICaptureSource> CreateCaptureSource(CaptureSourceKind kind) {

@@ -113,7 +113,28 @@ void D3DDisplay::PresentFrame() {
         return;
     }
 
-    D3D11_VIEWPORT viewport{0.0f, 0.0f, width, height, 0.0f, 1.0f};
+    float viewport_width = width;
+    float viewport_height = height;
+    if (tex_w_ > 0 && tex_h_ > 0) {
+        const float image_aspect =
+            static_cast<float>(tex_w_) / static_cast<float>(tex_h_);
+        const float window_aspect = width / height;
+        if (window_aspect > image_aspect) {
+            viewport_width = height * image_aspect;
+        } else {
+            viewport_height = width / image_aspect;
+        }
+    }
+
+    const float viewport_x = (width - viewport_width) * 0.5f;
+    const float viewport_y = (height - viewport_height) * 0.5f;
+    const D3D11_VIEWPORT viewport{
+        viewport_x,
+        viewport_y,
+        viewport_width,
+        viewport_height,
+        0.0f,
+        1.0f};
     FLOAT clear_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 
     ctx_->ClearRenderTargetView(rtv_.Get(), clear_color);

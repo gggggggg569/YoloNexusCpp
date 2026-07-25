@@ -20,9 +20,11 @@ public:
     void Finish();
 
 private:
-    std::vector<std::string> BuildLines(const RuntimeSnapshot& snapshot) const;
+    std::vector<std::string> BuildLines(
+        const RuntimeSnapshot& snapshot,
+        std::size_t console_width,
+        std::size_t console_height) const;
     void EnsureRegion(std::size_t line_count);
-    bool IsConsoleScrolledAway() const;
     void SetCursorAfterRegion(std::size_t line_count) const;
 
     HANDLE output_ = INVALID_HANDLE_VALUE;

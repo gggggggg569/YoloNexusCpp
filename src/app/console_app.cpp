@@ -196,42 +196,155 @@ std::string FormatSourceName(const CaptureSourceDescriptor& source) {
     return '[' + std::string(SourceTypeName(source.kind)) + "] " + source.name;
 }
 
+void ClearConsoleScreen();
+
 void PrintSources(const std::vector<CaptureSourceDescriptor>& sources) {
-    std::cout << "\nDetected capture sources:\n";
+    std::cout << "\nDetected capture sources (updated every second):\n";
     for (std::size_t index = 0; index < sources.size(); ++index) {
         std::cout << "  " << (index + 1) << ". "
                   << FormatSourceName(sources[index]) << '\n';
     }
 }
 
-std::size_t PromptForSource(
-    const std::vector<CaptureSourceDescriptor>& sources) {
-    if (sources.empty()) {
-        throw std::runtime_error("No capture sources were found.");
+bool SameSources(
+    const std::vector<CaptureSourceDescriptor>& left,
+    const std::vector<CaptureSourceDescriptor>& right) {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        if (left[index].kind != right[index].kind ||
+            left[index].id != right[index].id ||
+            left[index].name != right[index].name) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void PrintSourcePrompt(
+    const std::vector<CaptureSourceDescriptor>& sources,
+    std::string_view input = {}) {
+    std::cout << "\nEnter the capture source number [1-"
+              << sources.size() << "]: " << input << std::flush;
+}
+
+bool ParseSourceSelection(
+    std::string_view input,
+    std::size_t source_count,
+    std::size_t& selection) {
+    const std::string_view value = Trim(input);
+    selection = 0;
+    const auto conversion = std::from_chars(
+        value.data(), value.data() + value.size(), selection);
+    return conversion.ec == std::errc{} &&
+        conversion.ptr == value.data() + value.size() &&
+        selection > 0 && selection <= source_count;
+}
+
+void RenderSourceSelection(
+    const std::filesystem::path& config_path,
+    const std::vector<CaptureSourceDescriptor>& sources,
+    std::string_view input = {}) {
+    ClearConsoleScreen();
+    std::cout << "Yolo Nexus Console\n"
+              << "Config: " << PathToUtf8(config_path) << '\n';
+    PrintSources(sources);
+    PrintSourcePrompt(sources, input);
+}
+
+CaptureSourceDescriptor PromptForSource(
+    const std::filesystem::path& config_path) {
+    std::vector<CaptureSourceDescriptor> sources = EnumerateCaptureSources();
+
+    const HANDLE input_handle = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD input_mode = 0;
+    const bool interactive_console =
+        input_handle != nullptr &&
+        input_handle != INVALID_HANDLE_VALUE &&
+        GetConsoleMode(input_handle, &input_mode) != FALSE;
+
+    if (!interactive_console) {
+        std::cout << "Yolo Nexus Console\n"
+                  << "Config: " << PathToUtf8(config_path) << '\n';
+        PrintSources(sources);
+        while (true) {
+            PrintSourcePrompt(sources);
+            std::string input;
+            if (!std::getline(std::cin, input)) {
+                throw std::runtime_error("Console input was closed.");
+            }
+            std::size_t selection = 0;
+            if (ParseSourceSelection(input, sources.size(), selection)) {
+                return sources[selection - 1];
+            }
+            std::cout << "Enter an integer from the displayed range.\n";
+        }
     }
 
+    std::string input;
+    RenderSourceSelection(config_path, sources);
+    auto next_refresh =
+        std::chrono::steady_clock::now() + std::chrono::seconds(1);
     while (true) {
-        std::cout << "\nEnter the capture source number [1-"
-                  << sources.size() << "]: " << std::flush;
+        const DWORD wait_result = WaitForSingleObject(input_handle, 100);
+        if (wait_result == WAIT_OBJECT_0) {
+            INPUT_RECORD records[32]{};
+            DWORD read = 0;
+            if (ReadConsoleInputW(
+                    input_handle,
+                    records,
+                    static_cast<DWORD>(std::size(records)),
+                    &read) == FALSE) {
+                throw std::runtime_error("Cannot read console input.");
+            }
+            for (DWORD index = 0; index < read; ++index) {
+                if (records[index].EventType != KEY_EVENT) {
+                    continue;
+                }
+                const KEY_EVENT_RECORD& key = records[index].Event.KeyEvent;
+                if (key.bKeyDown == FALSE) {
+                    continue;
+                }
+                if (key.wVirtualKeyCode == VK_RETURN) {
+                    std::cout << '\n';
+                    std::size_t selection = 0;
+                    if (ParseSourceSelection(
+                            input, sources.size(), selection)) {
+                        return sources[selection - 1];
+                    }
+                    std::cout << "Enter an integer from the displayed range.\n";
+                    input.clear();
+                    PrintSourcePrompt(sources);
+                } else if (key.wVirtualKeyCode == VK_BACK) {
+                    if (!input.empty()) {
+                        input.pop_back();
+                        std::cout << "\b \b" << std::flush;
+                    }
+                } else if (key.uChar.UnicodeChar >= L'0' &&
+                           key.uChar.UnicodeChar <= L'9') {
+                    const char character =
+                        static_cast<char>(key.uChar.UnicodeChar);
+                    for (WORD repeat = 0; repeat < key.wRepeatCount; ++repeat) {
+                        input.push_back(character);
+                        std::cout << character;
+                    }
+                    std::cout.flush();
+                }
+            }
+        } else if (wait_result == WAIT_FAILED) {
+            throw std::runtime_error("Cannot wait for console input.");
+        }
 
-        std::string input;
-        if (!std::getline(std::cin, input)) {
-            throw std::runtime_error("Console input was closed.");
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= next_refresh) {
+            auto refreshed_sources = EnumerateCaptureSources();
+            if (!SameSources(sources, refreshed_sources)) {
+                sources = std::move(refreshed_sources);
+                RenderSourceSelection(config_path, sources, input);
+            }
+            next_refresh = now + std::chrono::seconds(1);
         }
-        const std::string_view value = Trim(input);
-        std::size_t selection = 0;
-        const auto conversion = std::from_chars(
-            value.data(), value.data() + value.size(), selection);
-        if (conversion.ec != std::errc{} ||
-            conversion.ptr != value.data() + value.size()) {
-            std::cout << "Enter an integer from the displayed range.\n";
-            continue;
-        }
-        if (selection == 0 || selection > sources.size()) {
-            std::cout << "There is no capture source with that number.\n";
-            continue;
-        }
-        return selection - 1;
     }
 }
 
@@ -308,12 +421,7 @@ int RunApplication() {
     TimerResolution timer_resolution;
     ComApartment com_apartment;
 
-    std::cout << "Yolo Nexus Console\n"
-              << "Config: " << PathToUtf8(config_path) << '\n';
-
-    const auto sources = EnumerateCaptureSources();
-    PrintSources(sources);
-    const CaptureSourceDescriptor& source = sources[PromptForSource(sources)];
+    const CaptureSourceDescriptor source = PromptForSource(config_path);
 
     AppSettings settings = config;
     settings.source_kind = source.kind;

@@ -8,6 +8,7 @@
 namespace yolo_nexus {
 
 std::vector<CaptureSourceDescriptor> EnumerateCaptureSources();
+int ResolveCameraIndex(const CaptureSourceDescriptor& descriptor);
 std::unique_ptr<ICaptureSource> CreateCaptureSource(CaptureSourceKind kind);
 
 }
