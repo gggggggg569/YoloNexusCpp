@@ -12,6 +12,7 @@
     <Filter Include="src\core\overlay"><UniqueIdentifier>{7F77CE19-69E1-4B42-A101-A83D87B73109}</UniqueIdentifier></Filter>
     <Filter Include="src\core\pipeline"><UniqueIdentifier>{8619AC83-B74C-45B8-B5DC-A89F46B14110}</UniqueIdentifier></Filter>
     <Filter Include="src\core\platform"><UniqueIdentifier>{9B18ED81-8473-499D-89D1-5C62B9354111}</UniqueIdentifier></Filter>
+    <Filter Include="src\core\tracking"><UniqueIdentifier>{407D7B56-D978-4F4E-9A1B-AE647780C9D0}</UniqueIdentifier></Filter>
     <Filter Include="tests"><UniqueIdentifier>{6E0F3880-06A8-4DB1-BA97-E7EE05FC4112}</UniqueIdentifier></Filter>
     <Filter Include="Configuration"><UniqueIdentifier>{B4338B53-B7B7-471A-91A2-94441EA25113}</UniqueIdentifier></Filter>
     <Filter Include="Dependencies"><UniqueIdentifier>{C2841917-0BE3-437B-A519-04088426D114}</UniqueIdentifier></Filter>
@@ -40,11 +41,14 @@
     <ClCompile Include="src\core\inference\input_preprocessing.cpp"><Filter>src\core\inference</Filter></ClCompile>
     <ClCompile Include="src\core\inference\onnxruntime_loader.cpp"><Filter>src\core\inference</Filter></ClCompile>
     <ClCompile Include="src\core\inference\yolo_inference.cpp"><Filter>src\core\inference</Filter></ClCompile>
+    <ClCompile Include="src\core\inference\yolo_postprocessor.cpp"><Filter>src\core\inference</Filter></ClCompile>
     <ClCompile Include="src\core\overlay\overlay.cpp"><Filter>src\core\overlay</Filter></ClCompile>
     <ClCompile Include="src\core\pipeline\fps_statistics.cpp"><Filter>src\core\pipeline</Filter></ClCompile>
     <ClCompile Include="src\core\pipeline\workers.cpp"><Filter>src\core\pipeline</Filter></ClCompile>
     <ClCompile Include="src\core\platform\utf8.cpp"><Filter>src\core\platform</Filter></ClCompile>
     <ClCompile Include="src\core\timing.cpp"><Filter>src\core</Filter></ClCompile>
+    <ClCompile Include="src\core\tracking\byte_tracker.cpp"><Filter>src\core\tracking</Filter></ClCompile>
+    <ClCompile Include="src\core\vision_task.cpp"><Filter>src\core</Filter></ClCompile>
   </ItemGroup>
 
   <ItemGroup>
@@ -71,18 +75,21 @@
     <ClInclude Include="src\core\inference\input_preprocessing.h"><Filter>src\core\inference</Filter></ClInclude>
     <ClInclude Include="src\core\inference\onnxruntime_loader.h"><Filter>src\core\inference</Filter></ClInclude>
     <ClInclude Include="src\core\inference\yolo_inference.h"><Filter>src\core\inference</Filter></ClInclude>
+    <ClInclude Include="src\core\inference\yolo_postprocessor.h"><Filter>src\core\inference</Filter></ClInclude>
     <ClInclude Include="src\core\overlay\overlay.h"><Filter>src\core\overlay</Filter></ClInclude>
     <ClInclude Include="src\core\pipeline\fps_statistics.h"><Filter>src\core\pipeline</Filter></ClInclude>
     <ClInclude Include="src\core\pipeline\pipeline_state.h"><Filter>src\core\pipeline</Filter></ClInclude>
     <ClInclude Include="src\core\pipeline\workers.h"><Filter>src\core\pipeline</Filter></ClInclude>
     <ClInclude Include="src\core\platform\utf8.h"><Filter>src\core\platform</Filter></ClInclude>
     <ClInclude Include="src\core\timing.h"><Filter>src\core</Filter></ClInclude>
+    <ClInclude Include="src\core\tracking\byte_tracker.h"><Filter>src\core\tracking</Filter></ClInclude>
     <ClInclude Include="src\core\types.h"><Filter>src\core</Filter></ClInclude>
+    <ClInclude Include="src\core\vision_task.h"><Filter>src\core</Filter></ClInclude>
   </ItemGroup>
 
   <ItemGroup>
     <None Include="README.md"><Filter>Configuration</Filter></None>
-    <None Include="best4k.onnx"><Filter>Configuration</Filter></None>
+    <None Include="MODEL_COMPATIBILITY.md"><Filter>Configuration</Filter></None>
     <None Include="CMakeLists.txt"><Filter>Configuration</Filter></None>
     <None Include="CMakePresets.json"><Filter>Configuration</Filter></None>
     <None Include="config.txt"><Filter>Configuration</Filter></None>
@@ -91,10 +98,13 @@
     <None Include="ports\onnxruntime-directml\portfile.cmake"><Filter>Dependencies\onnxruntime-directml</Filter></None>
     <None Include="ports\onnxruntime-directml\vcpkg.json"><Filter>Dependencies\onnxruntime-directml</Filter></None>
     <None Include="tests\config_tests.cpp"><Filter>tests</Filter></None>
+    <None Include="tests\byte_tracker_tests.cpp"><Filter>tests</Filter></None>
     <None Include="tests\fps_statistics_tests.cpp"><Filter>tests</Filter></None>
     <None Include="tests\inference_benchmark.cpp"><Filter>tests</Filter></None>
     <None Include="tests\input_preprocessing_tests.cpp"><Filter>tests</Filter></None>
     <None Include="tests\onnxruntime_loader_tests.cpp"><Filter>tests</Filter></None>
     <None Include="tests\source_catalog_tests.cpp"><Filter>tests</Filter></None>
+    <None Include="tests\yolo_model_compatibility_tests.cpp"><Filter>tests</Filter></None>
+    <None Include="tests\yolo_postprocessor_tests.cpp"><Filter>tests</Filter></None>
   </ItemGroup>
 </Project>

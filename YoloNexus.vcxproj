@@ -81,7 +81,7 @@ copy /Y "$(VcpkgRuntimeDir)\onnxruntime.dll" "$(TargetDir)runtimes\directml\onnx
 copy /Y "$(VcpkgRuntimeDir)\onnxruntime_providers_shared.dll" "$(TargetDir)runtimes\directml\onnxruntime_providers_shared.dll" &gt;nul
 copy /Y "$(VcpkgRuntimeDir)\DirectML.dll" "$(TargetDir)runtimes\directml\DirectML.dll" &gt;nul
 copy /Y "$(ProjectDir)config.txt" "$(TargetDir)config.txt" &gt;nul
-copy /Y "$(ProjectDir)best4k.onnx" "$(TargetDir)best4k.onnx" &gt;nul</Command>
+if exist "$(ProjectDir)best4k.onnx" copy /Y "$(ProjectDir)best4k.onnx" "$(TargetDir)best4k.onnx" &gt;nul</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
 
@@ -131,11 +131,14 @@ copy /Y "$(ProjectDir)best4k.onnx" "$(TargetDir)best4k.onnx" &gt;nul</Command>
     <ClCompile Include="src\core\inference\input_preprocessing.cpp" />
     <ClCompile Include="src\core\inference\onnxruntime_loader.cpp" />
     <ClCompile Include="src\core\inference\yolo_inference.cpp" />
+    <ClCompile Include="src\core\inference\yolo_postprocessor.cpp" />
     <ClCompile Include="src\core\overlay\overlay.cpp" />
     <ClCompile Include="src\core\pipeline\fps_statistics.cpp" />
     <ClCompile Include="src\core\pipeline\workers.cpp" />
     <ClCompile Include="src\core\platform\utf8.cpp" />
     <ClCompile Include="src\core\timing.cpp" />
+    <ClCompile Include="src\core\tracking\byte_tracker.cpp" />
+    <ClCompile Include="src\core\vision_task.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\app\console_app.h" />
@@ -161,17 +164,20 @@ copy /Y "$(ProjectDir)best4k.onnx" "$(TargetDir)best4k.onnx" &gt;nul</Command>
     <ClInclude Include="src\core\inference\input_preprocessing.h" />
     <ClInclude Include="src\core\inference\onnxruntime_loader.h" />
     <ClInclude Include="src\core\inference\yolo_inference.h" />
+    <ClInclude Include="src\core\inference\yolo_postprocessor.h" />
     <ClInclude Include="src\core\overlay\overlay.h" />
     <ClInclude Include="src\core\pipeline\fps_statistics.h" />
     <ClInclude Include="src\core\pipeline\pipeline_state.h" />
     <ClInclude Include="src\core\pipeline\workers.h" />
     <ClInclude Include="src\core\platform\utf8.h" />
     <ClInclude Include="src\core\timing.h" />
+    <ClInclude Include="src\core\tracking\byte_tracker.h" />
     <ClInclude Include="src\core\types.h" />
+    <ClInclude Include="src\core\vision_task.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" />
-    <None Include="best4k.onnx" />
+    <None Include="MODEL_COMPATIBILITY.md" />
     <None Include="CMakeLists.txt" />
     <None Include="CMakePresets.json" />
     <None Include="config.txt" />
@@ -180,11 +186,14 @@ copy /Y "$(ProjectDir)best4k.onnx" "$(TargetDir)best4k.onnx" &gt;nul</Command>
     <None Include="ports\onnxruntime-directml\portfile.cmake" />
     <None Include="ports\onnxruntime-directml\vcpkg.json" />
     <None Include="tests\config_tests.cpp" />
+    <None Include="tests\byte_tracker_tests.cpp" />
     <None Include="tests\fps_statistics_tests.cpp" />
     <None Include="tests\inference_benchmark.cpp" />
     <None Include="tests\input_preprocessing_tests.cpp" />
     <None Include="tests\onnxruntime_loader_tests.cpp" />
     <None Include="tests\source_catalog_tests.cpp" />
+    <None Include="tests\yolo_model_compatibility_tests.cpp" />
+    <None Include="tests\yolo_postprocessor_tests.cpp" />
   </ItemGroup>
 
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

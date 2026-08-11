@@ -93,10 +93,14 @@ std::vector<std::string> ConsoleDashboard::BuildLines(
         lines.push_back(output.str());
     };
 
-    lines.emplace_back("Detected objects:");
+    lines.emplace_back("Current AI result:");
     output.str(std::string{});
     output.clear();
-    output << "  Total  : " << snapshot.total_detection_count;
+    output << "  Task   : " << snapshot.model_task;
+    lines.push_back(output.str());
+    output.str(std::string{});
+    output.clear();
+    output << "  Results: " << snapshot.total_result_count;
     lines.push_back(output.str());
     lines.emplace_back();
 

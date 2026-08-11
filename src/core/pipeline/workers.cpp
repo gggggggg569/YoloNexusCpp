@@ -103,7 +103,12 @@ void CaptureWorker(PipelineState& state, ICaptureSource& capture, int target_fps
     }
 }
 
-void InferenceWorker(PipelineState& state, YoloInference& inference, int target_fps) {
+void InferenceWorker(
+    PipelineState& state,
+    YoloInference& inference,
+    int target_fps,
+    bool tracking_enabled,
+    ByteTrackerSettings tracker_settings) {
     try {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
         using namespace std::chrono;
@@ -118,6 +123,7 @@ void InferenceWorker(PipelineState& state, YoloInference& inference, int target_
         double inference_latency_sum_ms = 0.0;
         std::uint64_t inference_count = 0;
         std::uint64_t last_published_frame_id = 0;
+        ByteTracker tracker(tracker_settings);
 
         while (!state.stop_requested.load()) {
             if (next_frame_time > steady_clock::now()) {
@@ -137,15 +143,18 @@ void InferenceWorker(PipelineState& state, YoloInference& inference, int target_
             }
 
             if (!packet.bgr.empty()) {
-                std::vector<Detection> detections;
-                inference.Run(packet.bgr, packet.capture_ts, detections);
+                VisionResult result;
+                inference.Run(packet.bgr, packet.capture_ts, result);
+                if (tracking_enabled && SupportsTracking(result.task)) {
+                    tracker.Update(result);
+                }
 
                 const bool has_new_capture = packet.frame_id != last_published_frame_id;
                 if (has_new_capture) {
-                    std::lock_guard<std::mutex> lock(state.detection_mutex);
-                    state.latest_detections = std::move(detections);
-                    state.latest_detection_capture_time = packet.capture_ts;
-                    ++state.detection_revision;
+                    std::lock_guard<std::mutex> lock(state.result_mutex);
+                    state.latest_result = std::move(result);
+                    state.latest_result_capture_time = packet.capture_ts;
+                    ++state.result_revision;
                     last_published_frame_id = packet.frame_id;
                 }
 

@@ -7,7 +7,9 @@
 
 #include <onnxruntime_cxx_api.h>
 
+#include "core/inference/amd_neural_runner.h"
 #include "core/inference/onnxruntime_loader.h"
+#include "core/platform/utf8.h"
 
 namespace {
 
@@ -19,8 +21,10 @@ bool Contains(const std::vector<std::string>& values, const std::string& expecte
 
 int main(int argc, char* argv[]) {
     try {
-        if (argc != 2 || std::string(argv[1]) != "directml") {
-            throw std::runtime_error("Expected backend argument: directml.");
+        if ((argc != 2 && argc != 3) ||
+            std::string(argv[1]) != "directml") {
+            throw std::runtime_error(
+                "Usage: onnxruntime_loader_tests directml [model.onnx].");
         }
 
         yolo_nexus::LoadOnnxRuntime();
@@ -35,6 +39,16 @@ int main(int argc, char* argv[]) {
             throw std::runtime_error("Selected runtime does not expose CPUExecutionProvider.");
         }
         Ort::Env environment(ORT_LOGGING_LEVEL_WARNING, "YoloNexusRuntimeLoaderTest");
+        if (argc == 3) {
+            Ort::SessionOptions options;
+            options.DisableMemPattern();
+            options.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
+            yolo_nexus::AppendAmdDirectMlProvider(options);
+
+            const std::wstring model_path =
+                yolo_nexus::Utf8ToPath(argv[2]).wstring();
+            Ort::Session session(environment, model_path.c_str(), options);
+        }
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

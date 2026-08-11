@@ -141,7 +141,9 @@ void ScreenCapture::Init(const CaptureSourceDescriptor& descriptor) {
     Microsoft::WRL::ComPtr<IDXGIOutput> output;
     Microsoft::WRL::ComPtr<IDXGIOutput1> output1;
 
-    ThrowIfFailed(selected_adapter->EnumOutputs(output_index, &output), "IDXGIAdapter::EnumOutputs");
+    ThrowIfFailed(
+        selected_adapter->EnumOutputs(output_index, &output),
+        "IDXGIAdapter::EnumOutputs");
     ThrowIfFailed(output.As(&output1), "IDXGIOutput::QueryInterface");
 
     DXGI_OUTPUT_DESC output_desc{};

@@ -1,113 +1,346 @@
 #include "yolo_inference.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
+#include <cctype>
 #include <filesystem>
-#include <numeric>
+#include <optional>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
-
-#include <opencv2/dnn.hpp>
-#include <opencv2/imgproc.hpp>
 
 #include "amd_neural_runner.h"
 #include "class_metadata.h"
-#include "input_preprocessing.h"
 #include "core/platform/utf8.h"
+#include "input_preprocessing.h"
 
 namespace yolo_nexus {
-void YoloInference::Init(
+namespace {
+
+std::optional<std::string> ReadMetadata(
+    const Ort::ModelMetadata& metadata,
+    const char* key,
+    Ort::AllocatorWithDefaultOptions& allocator) {
+    auto value = metadata.LookupCustomMetadataMapAllocated(key, allocator);
+    if (!value) {
+        return std::nullopt;
+    }
+    return std::string(value.get());
+}
+
+std::string ToLower(std::string value) {
+    std::transform(
+        value.begin(),
+        value.end(),
+        value.begin(),
+        [](unsigned char character) {
+            return static_cast<char>(std::tolower(character));
+        });
+    return value;
+}
+
+std::string DetectYoloVersion(
     const std::string& model_path,
-    int input_width,
-    int input_height,
-    std::vector<DetectionClass> detection_classes,
-    bool use_model_classes) {
-    input_width_ = input_width;
-    input_height_ = input_height;
-    input_shape_ = {1, 3, input_height_, input_width_};
-    filter_classes_ = use_model_classes
-        ? std::vector<DetectionClass>{}
-        : std::move(detection_classes);
-    const std::wstring wide_model_path = Utf8ToPath(model_path).wstring();
+    const std::optional<std::string>& description) {
+    std::string searchable = model_path;
+    if (description) {
+        searchable += ' ' + *description;
+    }
+    searchable = ToLower(std::move(searchable));
+
+    constexpr std::array versions{
+        std::pair{"yolo26", "YOLO26"},
+        std::pair{"yolov13", "YOLOv13"},
+        std::pair{"yolo13", "YOLOv13"},
+        std::pair{"yolov12", "YOLOv12"},
+        std::pair{"yolo12", "YOLOv12"},
+        std::pair{"yolo11", "YOLO11"},
+        std::pair{"yolov10", "YOLOv10"},
+        std::pair{"yolo10", "YOLOv10"},
+        std::pair{"yolov9", "YOLOv9"},
+        std::pair{"yolo9", "YOLOv9"},
+        std::pair{"yolov8", "YOLOv8"},
+        std::pair{"yolo8", "YOLOv8"},
+        std::pair{"yolov7", "YOLOv7"},
+        std::pair{"yolo7", "YOLOv7"},
+        std::pair{"yolov6", "YOLOv6"},
+        std::pair{"yolo6", "YOLOv6"},
+        std::pair{"yolov5", "YOLOv5"},
+        std::pair{"yolo5", "YOLOv5"},
+    };
+    for (const auto& [marker, version] : versions) {
+        if (searchable.find(marker) != std::string::npos) {
+            return version;
+        }
+    }
+    return "YOLO (version not specified)";
+}
+
+std::uint64_t ParseParameterCount(const std::optional<std::string>& value) {
+    if (!value || value->empty()) {
+        return 0;
+    }
+
+    std::uint64_t parameter_count = 0;
+    const auto conversion = std::from_chars(
+        value->data(),
+        value->data() + value->size(),
+        parameter_count);
+    if (conversion.ec != std::errc{} ||
+        conversion.ptr != value->data() + value->size()) {
+        throw std::runtime_error(
+            "ONNX metadata 'parameter_count' must be an unsigned integer.");
+    }
+    return parameter_count;
+}
+
+std::pair<int, int> ParseKeypointShape(
+    const std::optional<std::string>& value) {
+    if (!value) {
+        return {0, 0};
+    }
+    std::string_view remaining(*value);
+    const std::size_t opening = remaining.find('[');
+    const std::size_t comma = remaining.find(',');
+    const std::size_t closing = remaining.find(']');
+    if (opening == std::string_view::npos ||
+        comma == std::string_view::npos ||
+        closing == std::string_view::npos ||
+        opening >= comma || comma >= closing) {
+        throw std::runtime_error("Invalid ONNX 'kpt_shape' metadata.");
+    }
+
+    int count = 0;
+    int dimensions = 0;
+    auto trim = [](std::string_view text) {
+        while (!text.empty() &&
+               std::isspace(
+                   static_cast<unsigned char>(text.front())) != 0) {
+            text.remove_prefix(1);
+        }
+        while (!text.empty() &&
+               std::isspace(
+                   static_cast<unsigned char>(text.back())) != 0) {
+            text.remove_suffix(1);
+        }
+        return text;
+    };
+    const std::string_view count_text = trim(remaining.substr(
+        opening + 1,
+        comma - opening - 1));
+    const std::string_view dimensions_text = trim(remaining.substr(
+        comma + 1,
+        closing - comma - 1));
+    const auto count_result = std::from_chars(
+        count_text.data(),
+        count_text.data() + count_text.size(),
+        count);
+    const auto dimensions_result = std::from_chars(
+        dimensions_text.data(),
+        dimensions_text.data() + dimensions_text.size(),
+        dimensions);
+    if (count_result.ec != std::errc{} ||
+        dimensions_result.ec != std::errc{}) {
+        throw std::runtime_error("Invalid ONNX 'kpt_shape' metadata.");
+    }
+    return {count, dimensions};
+}
+
+YoloOutputFormat DetectOutputFormat(
+    const std::optional<std::string>& configured_format,
+    const std::optional<std::string>& end_to_end,
+    const std::string& version) {
+    if (configured_format) {
+        if (configured_format->starts_with("end_to_end")) {
+            return YoloOutputFormat::EndToEnd;
+        }
+        if (*configured_format == "raw_objectness") {
+            return YoloOutputFormat::RawObjectness;
+        }
+        if (*configured_format == "split_mask_coefficients") {
+            return YoloOutputFormat::SplitMaskCoefficients;
+        }
+        if (*configured_format == "raw_class_scores" ||
+            *configured_format == "semantic_map" ||
+            *configured_format == "depth_map" ||
+            *configured_format == "classification_scores") {
+            return YoloOutputFormat::RawClassScores;
+        }
+        throw std::runtime_error(
+            "Unsupported ONNX 'output_format' metadata: " +
+            *configured_format + ".");
+    }
+    if (end_to_end && ToLower(*end_to_end) == "true") {
+        return YoloOutputFormat::EndToEnd;
+    }
+    if (version == "YOLOv5" || version == "YOLOv6" ||
+        version == "YOLOv7") {
+        return YoloOutputFormat::RawObjectness;
+    }
+    if (version == "YOLOv10" || version == "YOLO26") {
+        return YoloOutputFormat::EndToEnd;
+    }
+    return YoloOutputFormat::RawClassScores;
+}
+
+Ort::SessionOptions CreateSessionOptions(bool use_direct_ml) {
     Ort::SessionOptions options;
     options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
     options.DisableMemPattern();
     options.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
-    AppendAmdDirectMlProvider(options);
-    session_ = Ort::Session(env_, wide_model_path.c_str(), options);
+    if (use_direct_ml) {
+        AppendAmdDirectMlProvider(options);
+    }
+    return options;
+}
 
-    if (use_model_classes) {
-        Ort::AllocatorWithDefaultOptions allocator;
-        auto names = session_.GetModelMetadata()
-            .LookupCustomMetadataMapAllocated("names", allocator);
-        if (!names) {
-            throw std::runtime_error(
-                "classes: full requires ONNX metadata named 'names'.");
-        }
-        display_classes_ = ParseClassNamesMetadata(names.get());
-    } else {
-        display_classes_ = filter_classes_;
+bool ContainsClass(
+    const std::vector<DetectionClass>& classes,
+    int class_id) {
+    return std::any_of(
+        classes.begin(),
+        classes.end(),
+        [class_id](const DetectionClass& item) {
+            return item.id == class_id;
+        });
+}
+
+}
+
+void YoloInference::Init(const YoloInferenceSettings& settings) {
+    if (settings.input_width <= 0 || settings.input_height <= 0) {
+        throw std::invalid_argument("Model input dimensions must be positive.");
+    }
+    input_shape_ = {1, 3, settings.input_height, settings.input_width};
+    filter_classes_ = settings.use_model_classes
+        ? std::vector<DetectionClass>{}
+        : settings.detection_classes;
+
+    const std::wstring model_path =
+        Utf8ToPath(settings.model_path).wstring();
+    try {
+        Ort::SessionOptions direct_ml_options = CreateSessionOptions(true);
+        session_ = Ort::Session(
+            env_,
+            model_path.c_str(),
+            direct_ml_options);
+        active_backend_ = "DirectML";
+    } catch (const std::exception&) {
+        Ort::SessionOptions cpu_options = CreateSessionOptions(false);
+        session_ = Ort::Session(
+            env_,
+            model_path.c_str(),
+            cpu_options);
+        active_backend_ = "CPU (DirectML fallback)";
     }
 
-    auto input_name = session_.GetInputNameAllocated(0, Ort::AllocatorWithDefaultOptions());
+    Ort::AllocatorWithDefaultOptions allocator;
+    const Ort::ModelMetadata metadata = session_.GetModelMetadata();
+    const auto description = ReadMetadata(metadata, "description", allocator);
+    const auto configured_version =
+        ReadMetadata(metadata, "yolo_version", allocator);
+    model_info_.version = configured_version.value_or(
+        DetectYoloVersion(settings.model_path, description));
+    model_info_.parameter_count = ParseParameterCount(
+        ReadMetadata(metadata, "parameter_count", allocator));
+
+    const auto task = ReadMetadata(metadata, "task", allocator);
+    if (!task) {
+        throw std::runtime_error(
+            "The ONNX model has no required 'task' metadata.");
+    }
+    model_info_.task = ParseVisionTask(*task);
+
+    const auto names = ReadMetadata(metadata, "names", allocator);
+    if (!names) {
+        throw std::runtime_error(
+            "The ONNX model has no required 'names' metadata.");
+    }
+    const std::vector<DetectionClass> model_classes =
+        ParseClassNamesMetadata(*names);
+    display_classes_ = settings.use_model_classes
+        ? model_classes
+        : settings.detection_classes;
+
+    auto input_name = session_.GetInputNameAllocated(0, allocator);
     input_name_ = input_name.get();
-    auto output_name = session_.GetOutputNameAllocated(0, Ort::AllocatorWithDefaultOptions());
-    output_name_ = output_name.get();
-
-    const auto input_shape = session_.GetInputTypeInfo(0)
-        .GetTensorTypeAndShapeInfo().GetShape();
-    if (input_shape.size() != 4) {
-        throw std::runtime_error("The model input tensor must have four dimensions (NCHW).");
-    }
-    if (input_shape[2] > 0 && input_shape[2] != input_height_) {
+    const auto model_input_shape = session_.GetInputTypeInfo(0)
+        .GetTensorTypeAndShapeInfo()
+        .GetShape();
+    if (model_input_shape.size() != 4) {
         throw std::runtime_error(
-            "The model expects input height " + std::to_string(input_shape[2]) +
-            ", but input_h is " + std::to_string(input_height_) + ".");
+            "The model input tensor must have NCHW dimensions.");
     }
-    if (input_shape[3] > 0 && input_shape[3] != input_width_) {
+    if (model_input_shape[0] > 0 && model_input_shape[0] != 1) {
+        throw std::runtime_error("Only batch size 1 is supported.");
+    }
+    if (model_input_shape[1] > 0 && model_input_shape[1] != 3) {
+        throw std::runtime_error("The model input must have three channels.");
+    }
+    if (model_input_shape[2] > 0 &&
+        model_input_shape[2] != settings.input_height) {
         throw std::runtime_error(
-            "The model expects input width " + std::to_string(input_shape[3]) +
-            ", but input_w is " + std::to_string(input_width_) + ".");
+            "The model expects input height " +
+            std::to_string(model_input_shape[2]) +
+            ", but input_h is " +
+            std::to_string(settings.input_height) + ".");
+    }
+    if (model_input_shape[3] > 0 &&
+        model_input_shape[3] != settings.input_width) {
+        throw std::runtime_error(
+            "The model expects input width " +
+            std::to_string(model_input_shape[3]) +
+            ", but input_w is " +
+            std::to_string(settings.input_width) + ".");
+    }
+    model_info_.input_width = settings.input_width;
+    model_info_.input_height = settings.input_height;
+
+    output_names_.clear();
+    output_name_pointers_.clear();
+    const std::size_t output_count = session_.GetOutputCount();
+    if (output_count == 0) {
+        throw std::runtime_error("The model has no output tensors.");
+    }
+    output_names_.reserve(output_count);
+    for (std::size_t index = 0; index < output_count; ++index) {
+        auto name = session_.GetOutputNameAllocated(index, allocator);
+        output_names_.emplace_back(name.get());
+    }
+    output_name_pointers_.reserve(output_names_.size());
+    for (const std::string& name : output_names_) {
+        output_name_pointers_.push_back(name.c_str());
     }
 
-    const auto output_shape_info = session_.GetOutputTypeInfo(0)
-        .GetTensorTypeAndShapeInfo();
-    if (output_shape_info.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
-        throw std::runtime_error("The model output tensor must contain float values.");
-    }
-    output_shape_ = output_shape_info.GetShape();
-    if (output_shape_.size() != 3) {
-        throw std::runtime_error("The model output tensor must be three-dimensional.");
-    }
-    has_reusable_output_ = std::all_of(
-        output_shape_.begin(), output_shape_.end(),
-        [](int64_t dimension) { return dimension > 0; });
-    if (has_reusable_output_) {
-        const std::size_t output_element_count = static_cast<std::size_t>(std::accumulate(
-            output_shape_.begin(), output_shape_.end(), int64_t{1},
-            std::multiplies<int64_t>()));
-        output_buffer_.resize(output_element_count);
-        output_tensor_ = Ort::Value::CreateTensor<float>(
-            cpu_memory_info_,
-            output_buffer_.data(),
-            output_buffer_.size(),
-            output_shape_.data(),
-            output_shape_.size());
+    const auto [keypoint_count, keypoint_dimensions] = ParseKeypointShape(
+        ReadMetadata(metadata, "kpt_shape", allocator));
+    PostprocessSettings postprocess_settings;
+    postprocess_settings.task = model_info_.task;
+    postprocess_settings.output_format = DetectOutputFormat(
+        ReadMetadata(metadata, "output_format", allocator),
+        ReadMetadata(metadata, "end2end", allocator),
+        model_info_.version);
+    postprocess_settings.class_count =
+        static_cast<int>(model_classes.size());
+    postprocess_settings.keypoint_count = keypoint_count;
+    postprocess_settings.keypoint_dimensions = keypoint_dimensions;
+    postprocess_settings.input_width = settings.input_width;
+    postprocess_settings.input_height = settings.input_height;
+    postprocess_settings.classification_top_k =
+        settings.classification_top_k;
+    postprocess_settings.confidence_threshold =
+        settings.confidence_threshold;
+    postprocess_settings.nms_threshold = settings.nms_threshold;
+    postprocess_settings.mask_threshold = settings.mask_threshold;
+    postprocessor_ = std::make_unique<YoloPostprocessor>(
+        postprocess_settings);
 
-        const bool channels_first = output_shape_[1] <= output_shape_[2];
-        const int candidate_count = static_cast<int>(
-            channels_first ? output_shape_[2] : output_shape_[1]);
-        const int feature_count = static_cast<int>(
-            channels_first ? output_shape_[1] : output_shape_[2]);
-        if (feature_count < 5) {
-            throw std::runtime_error("The model output must contain at least five features.");
-        }
-        candidate_boxes_.reserve(static_cast<std::size_t>(candidate_count));
-        candidate_confidences_.reserve(static_cast<std::size_t>(candidate_count));
-        candidate_classes_.reserve(static_cast<std::size_t>(candidate_count));
-        selected_indices_.reserve(static_cast<std::size_t>(candidate_count));
-    }
-
-    const int blob_sizes[] = {1, 3, input_height_, input_width_};
+    const int blob_sizes[] = {
+        1,
+        3,
+        settings.input_height,
+        settings.input_width};
     input_blob_.create(4, blob_sizes, CV_32F);
     input_tensor_ = Ort::Value::CreateTensor<float>(
         cpu_memory_info_,
@@ -115,60 +348,56 @@ void YoloInference::Init(
         input_blob_.total(),
         input_shape_.data(),
         input_shape_.size());
-
 }
 
 void YoloInference::Run(
     const cv::Mat& bgr,
     const std::chrono::steady_clock::time_point& capture_ts,
-    std::vector<Detection>& detections) {
+    VisionResult& result) {
+    if (!postprocessor_) {
+        throw std::logic_error("Inference has not been initialized.");
+    }
     const auto start = std::chrono::steady_clock::now();
 
-    PrepareYoloInput(bgr, input_width_, input_height_, resized_input_, input_blob_);
+    if (model_info_.task == VisionTask::Classification) {
+        PrepareClassificationInput(
+            bgr,
+            model_info_.input_width,
+            model_info_.input_height,
+            resized_input_,
+            input_blob_);
+    } else {
+        PrepareYoloInput(
+            bgr,
+            model_info_.input_width,
+            model_info_.input_height,
+            resized_input_,
+            input_blob_);
+    }
 
     const char* input_names[] = {input_name_.c_str()};
-    const char* output_names[] = {output_name_.c_str()};
-    const float* output_data = nullptr;
-    const std::vector<int64_t>* current_output_shape = &output_shape_;
-    std::vector<int64_t> dynamic_output_shape;
-    std::vector<Ort::Value> dynamic_outputs;
-    if (has_reusable_output_) {
-        session_.Run(
-            Ort::RunOptions{},
-            input_names,
-            &input_tensor_,
-            1,
-            output_names,
-            &output_tensor_,
-            1);
-        output_data = output_buffer_.data();
-    } else {
-        dynamic_outputs = session_.Run(
-            Ort::RunOptions{}, input_names, &input_tensor_, 1, output_names, 1);
-        dynamic_output_shape = dynamic_outputs[0]
-            .GetTensorTypeAndShapeInfo().GetShape();
-        current_output_shape = &dynamic_output_shape;
-        output_data = dynamic_outputs[0].GetTensorData<float>();
-    }
-    if (current_output_shape->size() != 3) {
-        throw std::runtime_error("Unexpected YOLO output tensor shape.");
-    }
+    std::vector<Ort::Value> outputs = session_.Run(
+        Ort::RunOptions{},
+        input_names,
+        &input_tensor_,
+        1,
+        output_name_pointers_.data(),
+        output_name_pointers_.size());
 
-    const bool channels_first = (*current_output_shape)[1] <= (*current_output_shape)[2];
-    const int candidate_count = static_cast<int>(
-        channels_first ? (*current_output_shape)[2] : (*current_output_shape)[1]);
-    const int feature_count = static_cast<int>(
-        channels_first ? (*current_output_shape)[1] : (*current_output_shape)[2]);
-    if (candidate_count <= 0 || feature_count < 5) {
-        throw std::runtime_error("Unexpected YOLO output tensor dimensions.");
+    std::vector<TensorView> output_views;
+    output_views.reserve(outputs.size());
+    for (const Ort::Value& output : outputs) {
+        if (!output.IsTensor()) {
+            throw std::runtime_error("The model output is not a tensor.");
+        }
+        const auto tensor_info = output.GetTensorTypeAndShapeInfo();
+        output_views.push_back({
+            output.GetTensorRawData(),
+            tensor_info.GetShape(),
+            tensor_info.GetElementType()});
     }
-    Postprocess(
-        output_data,
-        candidate_count,
-        feature_count,
-        channels_first,
-        capture_ts,
-        detections);
+    postprocessor_->Process(output_views, capture_ts, result);
+    FilterConfiguredClasses(result);
 
     ai_ema_.Update(std::chrono::duration<float, std::milli>(
         std::chrono::steady_clock::now() - start).count());
@@ -178,82 +407,46 @@ float YoloInference::GetInferenceLatencyMs() const {
     return ai_ema_.Get();
 }
 
-const std::vector<DetectionClass>& YoloInference::GetDetectionClasses() const {
+const std::vector<DetectionClass>&
+YoloInference::GetDetectionClasses() const {
     return display_classes_;
 }
 
-void YoloInference::Postprocess(
-    const float* output,
-    int candidate_count,
-    int feature_count,
-    bool channels_first,
-    const std::chrono::steady_clock::time_point& capture_ts,
-    std::vector<Detection>& detections) {
-    candidate_boxes_.clear();
-    candidate_confidences_.clear();
-    candidate_classes_.clear();
+const YoloModelInfo& YoloInference::GetModelInfo() const {
+    return model_info_;
+}
 
-    const auto value_at = [=](int candidate, int feature) {
-        return channels_first
-            ? output[feature * candidate_count + candidate]
-            : output[candidate * feature_count + feature];
-    };
-    for (int candidate = 0; candidate < candidate_count; ++candidate) {
+const std::string& YoloInference::GetActiveBackend() const {
+    return active_backend_;
+}
 
-        int class_id = 0;
-        float confidence = value_at(candidate, 4);
-        for (int column = 5; column < feature_count; ++column) {
-            const float class_confidence = value_at(candidate, column);
-            if (class_confidence > confidence) {
-                confidence = class_confidence;
-                class_id = column - 4;
-            }
-        }
-        if (confidence <= 0.35f) {
-            continue;
-        }
-        if (!filter_classes_.empty()) {
-            const auto configured_class = std::find_if(
-                filter_classes_.begin(),
-                filter_classes_.end(),
-                [class_id](const DetectionClass& item) { return item.id == class_id; });
-            if (configured_class == filter_classes_.end()) {
-                continue;
-            }
-        }
-
-        const float x = value_at(candidate, 0);
-        const float y = value_at(candidate, 1);
-        const float width = value_at(candidate, 2);
-        const float height = value_at(candidate, 3);
-
-        candidate_boxes_.emplace_back(
-            static_cast<int>(x - width * 0.5f),
-            static_cast<int>(y - height * 0.5f),
-            static_cast<int>(width),
-            static_cast<int>(height));
-        candidate_confidences_.push_back(confidence);
-        candidate_classes_.push_back(class_id);
+void YoloInference::FilterConfiguredClasses(VisionResult& result) const {
+    if (filter_classes_.empty()) {
+        return;
     }
-
-    selected_indices_.clear();
-    cv::dnn::NMSBoxes(
-        candidate_boxes_, candidate_confidences_, 0.35f, 0.5f, selected_indices_);
-
-    detections.clear();
-    detections.reserve(selected_indices_.size());
-
-    for (int index : selected_indices_) {
-        const cv::Rect& box = candidate_boxes_[index];
-        detections.push_back({
-            static_cast<float>(box.x),
-            static_cast<float>(box.y),
-            static_cast<float>(box.x + box.width),
-            static_cast<float>(box.y + box.height),
-            candidate_confidences_[index],
-            candidate_classes_[index],
-            capture_ts});
-    }
+    std::erase_if(result.detections, [this](const Detection& detection) {
+        return !ContainsClass(filter_classes_, detection.cls);
+    });
+    std::erase_if(
+        result.segmentations,
+        [this](const InstanceSegmentation& segmentation) {
+            return !ContainsClass(
+                filter_classes_,
+                segmentation.detection.cls);
+        });
+    std::erase_if(result.poses, [this](const PoseEstimation& pose) {
+        return !ContainsClass(filter_classes_, pose.detection.cls);
+    });
+    std::erase_if(
+        result.oriented_detections,
+        [this](const OrientedDetection& detection) {
+            return !ContainsClass(filter_classes_, detection.cls);
+        });
+    std::erase_if(
+        result.classifications,
+        [this](const ClassificationScore& classification) {
+            return !ContainsClass(filter_classes_, classification.cls);
+        });
 }
 
 }

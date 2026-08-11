@@ -33,7 +33,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(OpenCV CONFIG REQUIRED COMPONENTS core imgproc dnn videoio)
+find_package(
+    OpenCV CONFIG REQUIRED
+    COMPONENTS core imgproc imgcodecs dnn videoio
+)
 find_path(ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h REQUIRED)
 
 file(GLOB_RECURSE YOLO_NEXUS_LIBRARY_SOURCES CONFIGURE_DEPENDS
@@ -119,6 +122,11 @@ if(BUILD_TESTING)
     add_yolo_test(fps_statistics_tests tests/fps_statistics_tests.cpp)
     add_yolo_test(input_preprocessing_tests tests/input_preprocessing_tests.cpp)
     add_yolo_test(source_catalog_tests tests/source_catalog_tests.cpp)
+    add_yolo_test(byte_tracker_tests tests/byte_tracker_tests.cpp)
+    add_yolo_test(
+        yolo_postprocessor_tests
+        tests/yolo_postprocessor_tests.cpp
+    )
 
     add_executable(onnxruntime_loader_tests tests/onnxruntime_loader_tests.cpp)
     target_link_libraries(onnxruntime_loader_tests PRIVATE yolo_nexus_lib)
@@ -127,4 +135,14 @@ if(BUILD_TESTING)
         NAME onnxruntime_loader_tests
         COMMAND $<TARGET_FILE:onnxruntime_loader_tests> directml
     )
+
+    add_executable(
+        yolo_model_compatibility_tests
+        tests/yolo_model_compatibility_tests.cpp
+    )
+    target_link_libraries(
+        yolo_model_compatibility_tests
+        PRIVATE yolo_nexus_lib
+    )
+    deploy_directml_runtime(yolo_model_compatibility_tests)
 endif()

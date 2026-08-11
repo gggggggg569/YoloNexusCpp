@@ -1,9 +1,19 @@
-model_path: "best4k.onnx"
+model_path: ""
 
-input_w: 736
-input_h: 736
+input_w: 640
+input_h: 640
 
 classes: full
+
+tracking: on
+tracking_buffer: 30
+tracking_history: 30
+
+confidence: 0.35
+nms_threshold: 0.50
+mask_threshold: 0.50
+mask_alpha: 0.45
+top_k: 5
 
 draw_fps: 120
 inference_fps: 120

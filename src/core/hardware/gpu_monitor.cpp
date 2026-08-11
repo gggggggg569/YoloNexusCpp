@@ -85,7 +85,11 @@ GpuSample GpuMonitor::Sample() {
     double total_usage = 0.0;
     for (PDH_HCOUNTER counter : counters_) {
         PDH_FMT_COUNTERVALUE value{};
-        if (PdhGetFormattedCounterValue(counter, PDH_FMT_DOUBLE, nullptr, &value) == ERROR_SUCCESS &&
+        if (PdhGetFormattedCounterValue(
+                counter,
+                PDH_FMT_DOUBLE,
+                nullptr,
+                &value) == ERROR_SUCCESS &&
             value.CStatus == PDH_CSTATUS_VALID_DATA) {
             total_usage += value.doubleValue;
         }

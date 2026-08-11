@@ -2,6 +2,8 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -10,57 +12,63 @@
 
 #include "core/ema.h"
 #include "core/types.h"
+#include "yolo_postprocessor.h"
 
 namespace yolo_nexus {
 
+struct YoloModelInfo {
+    std::string version;
+    VisionTask task = VisionTask::Detection;
+    std::uint64_t parameter_count = 0;
+    int input_width = 0;
+    int input_height = 0;
+};
+
+struct YoloInferenceSettings {
+    std::string model_path;
+    int input_width = 0;
+    int input_height = 0;
+    std::vector<DetectionClass> detection_classes;
+    bool use_model_classes = true;
+    int classification_top_k = 5;
+    float confidence_threshold = 0.35f;
+    float nms_threshold = 0.50f;
+    float mask_threshold = 0.50f;
+};
+
 class YoloInference {
 public:
-    void Init(
-        const std::string& model_path,
-        int input_width,
-        int input_height,
-        std::vector<DetectionClass> detection_classes,
-        bool use_model_classes);
+    void Init(const YoloInferenceSettings& settings);
     void Run(
         const cv::Mat& bgr,
         const std::chrono::steady_clock::time_point& capture_ts,
-        std::vector<Detection>& detections);
+        VisionResult& result);
 
     float GetInferenceLatencyMs() const;
     const std::vector<DetectionClass>& GetDetectionClasses() const;
+    const YoloModelInfo& GetModelInfo() const;
+    const std::string& GetActiveBackend() const;
 
 private:
-    void Postprocess(
-        const float* output,
-        int candidate_count,
-        int feature_count,
-        bool channels_first,
-        const std::chrono::steady_clock::time_point& capture_ts,
-        std::vector<Detection>& detections);
+    void FilterConfiguredClasses(VisionResult& result) const;
 
-    Ort::Env env_{ORT_LOGGING_LEVEL_WARNING, "YOLOv8"};
+    Ort::Env env_{ORT_LOGGING_LEVEL_ERROR, "YoloNexus"};
     Ort::Session session_{nullptr};
     Ort::MemoryInfo cpu_memory_info_{
         Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)};
     Ort::Value input_tensor_{nullptr};
-    Ort::Value output_tensor_{nullptr};
     std::string input_name_;
-    std::string output_name_;
-    std::array<int64_t, 4> input_shape_{};
-    std::vector<int64_t> output_shape_;
-    std::vector<float> output_buffer_;
-    bool has_reusable_output_ = false;
+    std::vector<std::string> output_names_;
+    std::vector<const char*> output_name_pointers_;
+    std::array<std::int64_t, 4> input_shape_{};
     cv::Mat resized_input_;
     cv::Mat input_blob_;
-    std::vector<cv::Rect> candidate_boxes_;
-    std::vector<float> candidate_confidences_;
-    std::vector<int> candidate_classes_;
-    std::vector<int> selected_indices_;
+    YoloModelInfo model_info_;
+    std::string active_backend_;
     Ema ai_ema_;
-    int input_width_ = 0;
-    int input_height_ = 0;
     std::vector<DetectionClass> filter_classes_;
     std::vector<DetectionClass> display_classes_;
+    std::unique_ptr<YoloPostprocessor> postprocessor_;
 };
 
 }

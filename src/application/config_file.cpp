@@ -45,6 +45,45 @@ int ParseInteger(std::string_view value, std::string_view key, std::size_t line_
     return result;
 }
 
+float ParseFloat(
+    std::string_view value,
+    std::string_view key,
+    std::size_t line_number) {
+    value = Trim(value);
+    float result = 0.0f;
+    const auto conversion = std::from_chars(
+        value.data(),
+        value.data() + value.size(),
+        result);
+    if (conversion.ec != std::errc{} ||
+        conversion.ptr != value.data() + value.size()) {
+        throw std::runtime_error(
+            "Invalid number for '" + std::string(key) +
+            "' at config line " + std::to_string(line_number) + '.');
+    }
+    return result;
+}
+
+bool ParseBoolean(
+    std::string_view value,
+    std::string_view key,
+    std::size_t line_number) {
+    std::string text = ParseText(value);
+    for (char& character : text) {
+        character = static_cast<char>(
+            std::tolower(static_cast<unsigned char>(character)));
+    }
+    if (text == "on" || text == "true" || text == "yes" || text == "1") {
+        return true;
+    }
+    if (text == "off" || text == "false" || text == "no" || text == "0") {
+        return false;
+    }
+    throw std::runtime_error(
+        "Invalid boolean for '" + std::string(key) +
+        "' at config line " + std::to_string(line_number) + '.');
+}
+
 std::vector<DetectionClass> ParseClasses(std::string_view value, std::size_t line_number) {
     const std::string text = ParseText(value);
     std::vector<DetectionClass> classes;
@@ -169,6 +208,26 @@ AppSettings LoadConfigFile(const std::filesystem::path& config_path) {
                 ? std::vector<DetectionClass>{}
                 : ParseClasses(value, line_number);
             required.classes = true;
+        } else if (key == "tracking") {
+            settings.tracking_enabled = ParseBoolean(value, key, line_number);
+        } else if (key == "tracking_buffer") {
+            settings.tracking_buffer_frames =
+                ParseInteger(value, key, line_number);
+        } else if (key == "tracking_history") {
+            settings.tracking_history_points =
+                ParseInteger(value, key, line_number);
+        } else if (key == "top_k") {
+            settings.classification_top_k =
+                ParseInteger(value, key, line_number);
+        } else if (key == "confidence") {
+            settings.confidence_threshold =
+                ParseFloat(value, key, line_number);
+        } else if (key == "nms_threshold") {
+            settings.nms_threshold = ParseFloat(value, key, line_number);
+        } else if (key == "mask_threshold") {
+            settings.mask_threshold = ParseFloat(value, key, line_number);
+        } else if (key == "mask_alpha") {
+            settings.mask_alpha = ParseFloat(value, key, line_number);
         } else {
             throw std::runtime_error(
                 "Unknown config key '" + key + "' at line " + std::to_string(line_number) + '.');

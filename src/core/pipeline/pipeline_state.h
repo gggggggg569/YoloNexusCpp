@@ -16,12 +16,12 @@ namespace yolo_nexus {
 struct PipelineState {
     std::mutex frame_mutex;
     std::condition_variable frame_condition;
-    std::mutex detection_mutex;
+    std::mutex result_mutex;
     std::mutex error_mutex;
     std::optional<FramePacket> latest_frame;
-    std::vector<Detection> latest_detections;
-    std::chrono::steady_clock::time_point latest_detection_capture_time;
-    std::uint64_t detection_revision = 0;
+    VisionResult latest_result;
+    std::chrono::steady_clock::time_point latest_result_capture_time;
+    std::uint64_t result_revision = 0;
     std::string worker_error;
 
     std::atomic_bool stop_requested{false};

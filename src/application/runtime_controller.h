@@ -35,6 +35,7 @@ private:
     void UpdateTelemetry(
         PipelineState& state,
         const std::vector<DetectionClass>& detection_classes,
+        VisionTask task,
         float draw_fps,
         float average_draw_fps);
 

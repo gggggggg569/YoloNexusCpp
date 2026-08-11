@@ -11,4 +11,11 @@ void PrepareYoloInput(
     cv::Mat& resized,
     cv::Mat& blob);
 
+void PrepareClassificationInput(
+    const cv::Mat& bgr,
+    int input_width,
+    int input_height,
+    cv::Mat& resized,
+    cv::Mat& blob);
+
 }

@@ -13,6 +13,7 @@
 #include <charconv>
 #include <chrono>
 #include <cctype>
+#include <cstddef>
 #include <filesystem>
 #include <iostream>
 #include <iterator>
@@ -194,6 +195,16 @@ std::string_view SourceTypeName(CaptureSourceKind kind) {
 
 std::string FormatSourceName(const CaptureSourceDescriptor& source) {
     return '[' + std::string(SourceTypeName(source.kind)) + "] " + source.name;
+}
+
+std::string FormatCount(std::uint64_t value) {
+    std::string result = std::to_string(value);
+    for (std::ptrdiff_t position = static_cast<std::ptrdiff_t>(result.size()) - 3;
+         position > 0;
+         position -= 3) {
+        result.insert(static_cast<std::size_t>(position), 1, ' ');
+    }
+    return result;
 }
 
 void ClearConsoleScreen();
@@ -392,6 +403,10 @@ void PrintConfiguration(
         << settings.preview_width << 'x' << settings.preview_height << '\n'
         << "  FPS: draw=" << settings.draw_fps
         << ", inference=" << settings.inference_fps << '\n'
+        << "  Tracking: "
+        << (settings.tracking_enabled ? "ByteTrack" : "disabled") << '\n'
+        << "  Confidence / NMS: " << settings.confidence_threshold
+        << " / " << settings.nms_threshold << '\n'
         << "  Classes: ";
     if (settings.use_model_classes) {
         std::cout << "full (names from model)";
@@ -452,9 +467,22 @@ int RunApplication() {
         if (snapshot.status == RuntimeStatus::Running &&
             snapshot.active_backend != previous_backend) {
             previous_backend = snapshot.active_backend;
+            std::cout << "YOLO model: " << snapshot.model_version << '\n'
+                      << "Model task: " << snapshot.model_task << '\n'
+                      << "Model parameters: ";
+            if (snapshot.model_parameter_count == 0) {
+                std::cout << "not specified in ONNX metadata\n";
+            } else {
+                std::cout << FormatCount(snapshot.model_parameter_count) << '\n';
+            }
             std::cout << "Neural network is running on device: "
                       << snapshot.active_device << " ("
-                      << previous_backend << ")\n";
+                      << previous_backend << ")\n"
+                      << "Tracking: "
+                      << (snapshot.tracking_active
+                              ? "ByteTrack enabled"
+                              : "disabled for this task")
+                      << '\n';
         }
         if (snapshot.status == RuntimeStatus::Error) {
             dashboard.Finish();

@@ -46,25 +46,25 @@ int main() {
 
         yolo_nexus::LoadOnnxRuntime();
         yolo_nexus::YoloInference inference;
-        inference.Init(
+        inference.Init({
             (GetExecutableDirectory() / "best4k.onnx").string(),
             kInputWidth,
             kInputHeight,
             {{0, "tank"}, {1, "part"}},
-            false);
+            false});
 
         cv::Mat frame(1080, 1920, CV_8UC4);
         cv::randu(frame, cv::Scalar::all(0), cv::Scalar::all(256));
-        std::vector<yolo_nexus::Detection> detections;
+        yolo_nexus::VisionResult result;
         for (int index = 0; index < kWarmupRuns; ++index) {
-            inference.Run(frame, std::chrono::steady_clock::now(), detections);
+            inference.Run(frame, std::chrono::steady_clock::now(), result);
         }
 
         std::vector<float> samples;
         samples.reserve(kMeasuredRuns);
         for (int index = 0; index < kMeasuredRuns; ++index) {
             const auto start = std::chrono::steady_clock::now();
-            inference.Run(frame, start, detections);
+            inference.Run(frame, start, result);
             samples.push_back(std::chrono::duration<float, std::milli>(
                 std::chrono::steady_clock::now() - start).count());
         }
@@ -79,7 +79,7 @@ int main() {
                   << "p95_ms=" << Percentile(samples, 0.95) << '\n'
                   << "minimum_ms=" << samples.front() << '\n'
                   << "average_fps=" << (1000.0f / average) << '\n'
-                  << "detections=" << detections.size() << '\n';
+                  << "detections=" << result.detections.size() << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Inference benchmark failed: " << error.what() << '\n';

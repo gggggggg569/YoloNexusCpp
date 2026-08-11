@@ -32,7 +32,14 @@ std::string WideToUtf8(std::wstring_view value) {
     }
     std::string result(static_cast<std::size_t>(required), '\0');
     WideCharToMultiByte(
-        CP_UTF8, 0, value.data(), static_cast<int>(value.size()), result.data(), required, nullptr, nullptr);
+        CP_UTF8,
+        0,
+        value.data(),
+        static_cast<int>(value.size()),
+        result.data(),
+        required,
+        nullptr,
+        nullptr);
     return result;
 }
 
@@ -144,7 +151,10 @@ std::vector<CaptureSourceDescriptor> EnumerateCameras() {
             while (class_enumerator->Next(1, &moniker, &fetched) == S_OK) {
                 Microsoft::WRL::ComPtr<IPropertyBag> properties;
                 std::string friendly_name = "Camera " + std::to_string(camera_index + 1);
-                if (SUCCEEDED(moniker->BindToStorage(nullptr, nullptr, IID_PPV_ARGS(&properties)))) {
+                if (SUCCEEDED(moniker->BindToStorage(
+                        nullptr,
+                        nullptr,
+                        IID_PPV_ARGS(&properties)))) {
                     VARIANT value{};
                     VariantInit(&value);
                     if (SUCCEEDED(properties->Read(L"FriendlyName", &value, nullptr)) &&

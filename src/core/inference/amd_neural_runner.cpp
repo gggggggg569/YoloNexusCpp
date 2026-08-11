@@ -14,7 +14,9 @@ void AppendAmdDirectMlProvider(Ort::SessionOptions& options, int device_id) {
         reinterpret_cast<const void**>(&dml_api));
 
     if (status != nullptr || dml_api == nullptr) {
-        throw std::runtime_error("DirectML execution provider is not available in this ONNX Runtime build.");
+        throw std::runtime_error(
+            "DirectML execution provider is not available in this "
+            "ONNX Runtime build.");
     }
 
     Ort::ThrowOnError(dml_api->SessionOptionsAppendExecutionProvider_DML(options, device_id));

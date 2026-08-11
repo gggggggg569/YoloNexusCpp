@@ -26,6 +26,10 @@ struct RuntimeSnapshot {
     std::string active_backend = "—";
     std::string active_device = "—";
     std::string active_source = "—";
+    std::string model_version = "—";
+    std::string model_task = "—";
+    std::uint64_t model_parameter_count = 0;
+    bool tracking_active = false;
     float draw_fps = 0.0f;
     float average_draw_fps = 0.0f;
     float capture_fps = 0.0f;
@@ -46,7 +50,7 @@ struct RuntimeSnapshot {
     float cpu_load_percent = 0.0f;
     float memory_load_percent = 0.0f;
     std::uint64_t process_memory_bytes = 0;
-    std::uint64_t total_detection_count = 0;
+    std::uint64_t total_result_count = 0;
     std::vector<DetectionClassCount> detection_class_counts;
 };
 

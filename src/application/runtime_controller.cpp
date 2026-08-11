@@ -44,24 +44,25 @@ bool RenderLatestFrame(
     int input_width,
     int input_height,
     const std::vector<DetectionClass>& detection_classes,
+    float mask_alpha,
     std::optional<FramePacket>& displayed_frame,
     std::uint64_t& displayed_frame_id,
     std::uint64_t& uploaded_frame_id,
-    std::uint64_t& displayed_detection_revision) {
+    std::uint64_t& displayed_result_revision) {
     std::optional<FramePacket> frame_copy;
-    std::vector<Detection> detections_copy;
-    std::chrono::steady_clock::time_point detection_capture_ts;
-    std::uint64_t detection_revision = 0;
+    VisionResult result_copy;
+    std::chrono::steady_clock::time_point result_capture_ts;
+    std::uint64_t result_revision = 0;
 
     {
         std::lock_guard<std::mutex> lock(state.frame_mutex);
         frame_copy = state.latest_frame;
     }
     {
-        std::lock_guard<std::mutex> lock(state.detection_mutex);
-        detections_copy = state.latest_detections;
-        detection_capture_ts = state.latest_detection_capture_time;
-        detection_revision = state.detection_revision;
+        std::lock_guard<std::mutex> lock(state.result_mutex);
+        result_copy = state.latest_result;
+        result_capture_ts = state.latest_result_capture_time;
+        result_revision = state.result_revision;
     }
 
     if (frame_copy && frame_copy->frame_id != displayed_frame_id) {
@@ -78,27 +79,28 @@ bool RenderLatestFrame(
         return false;
     }
 
-    const bool presents_new_detection =
-        detection_revision != 0 && detection_revision != displayed_detection_revision;
-    if (displayed_frame_id != uploaded_frame_id || presents_new_detection) {
+    const bool presents_new_result =
+        result_revision != 0 && result_revision != displayed_result_revision;
+    if (displayed_frame_id != uploaded_frame_id || presents_new_result) {
         cv::Mat display_frame = displayed_frame->bgr.clone();
         DrawOverlay(
             display_frame,
-            detections_copy,
+            result_copy,
             input_width,
             input_height,
-            detection_classes);
+            detection_classes,
+            mask_alpha);
         display.UpdateTexture(display_frame);
         uploaded_frame_id = displayed_frame_id;
-        displayed_detection_revision = detection_revision;
+        displayed_result_revision = result_revision;
     }
 
     const auto present_time = std::chrono::steady_clock::now();
     display.PresentFrame();
-    if (presents_new_detection &&
-        detection_capture_ts != std::chrono::steady_clock::time_point{}) {
+    if (presents_new_result &&
+        result_capture_ts != std::chrono::steady_clock::time_point{}) {
         const float e2e_latency_ms = std::chrono::duration<float, std::milli>(
-            present_time - detection_capture_ts).count();
+            present_time - result_capture_ts).count();
         state.preview_latency_ms.store(e2e_latency_ms);
         state.preview_latency_sum_ms += e2e_latency_ms;
         ++state.preview_latency_sample_count;
@@ -206,17 +208,28 @@ void RuntimeController::Run(
 
         LoadOnnxRuntime();
         inference = std::make_unique<YoloInference>();
-        inference->Init(
+        inference->Init({
             PathToUtf8(settings.model_path),
             settings.input_width,
             settings.input_height,
             settings.detection_classes,
-            settings.use_model_classes);
+            settings.use_model_classes,
+            settings.classification_top_k,
+            settings.confidence_threshold,
+            settings.nms_threshold,
+            settings.mask_threshold});
 
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            snapshot_.active_backend = "DirectML";
+            const YoloModelInfo& model_info = inference->GetModelInfo();
+            snapshot_.active_backend = inference->GetActiveBackend();
             snapshot_.active_device = GpuMonitor::GetPrimaryGpuName();
+            snapshot_.model_version = model_info.version;
+            snapshot_.model_task = std::string(
+                VisionTaskName(model_info.task));
+            snapshot_.model_parameter_count = model_info.parameter_count;
+            snapshot_.tracking_active =
+                settings.tracking_enabled && SupportsTracking(model_info.task);
             snapshot_.detection_class_counts.clear();
             for (const DetectionClass& detection_class : inference->GetDetectionClasses()) {
                 snapshot_.detection_class_counts.push_back({
@@ -245,7 +258,14 @@ void RuntimeController::Run(
             InferenceWorker,
             std::ref(*state),
             std::ref(*inference),
-            effective_inference_fps);
+            effective_inference_fps,
+            settings.tracking_enabled,
+            ByteTrackerSettings{
+                0.50f,
+                0.10f,
+                0.30f,
+                settings.tracking_buffer_frames,
+                settings.tracking_history_points});
 
         SetStatus(RuntimeStatus::Running, "Neural network is running");
 
@@ -260,7 +280,7 @@ void RuntimeController::Run(
         std::optional<FramePacket> displayed_frame;
         std::uint64_t displayed_frame_id = 0;
         std::uint64_t uploaded_frame_id = 0;
-        std::uint64_t displayed_detection_revision = 0;
+        std::uint64_t displayed_result_revision = 0;
 
         while (!stop_requested_.load() && !state->stop_requested.load()) {
             if (!preview_window.PumpMessages()) {
@@ -277,10 +297,11 @@ void RuntimeController::Run(
                 settings.input_width,
                 settings.input_height,
                 inference->GetDetectionClasses(),
+                settings.mask_alpha,
                 displayed_frame,
                 displayed_frame_id,
                 uploaded_frame_id,
-                displayed_detection_revision);
+                displayed_result_revision);
 
             const auto now = std::chrono::steady_clock::now();
             if (now >= next_telemetry_time) {
@@ -297,6 +318,7 @@ void RuntimeController::Run(
                 UpdateTelemetry(
                     *state,
                     inference->GetDetectionClasses(),
+                    inference->GetModelInfo().task,
                     display.GetDrawFps(),
                     display.GetAverageDrawFps());
                 SetWindowTextW(
@@ -352,36 +374,98 @@ void RuntimeController::SetStatus(RuntimeStatus status, std::string text) {
 void RuntimeController::UpdateTelemetry(
     PipelineState& state,
     const std::vector<DetectionClass>& detection_classes,
+    VisionTask task,
     float draw_fps,
     float average_draw_fps) {
+    const bool include_every_class = task != VisionTask::Classification &&
+        task != VisionTask::DepthEstimation;
     std::vector<DetectionClassCount> detection_class_counts;
-    detection_class_counts.reserve(detection_classes.size());
-    for (const DetectionClass& detection_class : detection_classes) {
-        detection_class_counts.push_back({
-            detection_class.id,
-            detection_class.name,
-            0});
+    if (include_every_class) {
+        detection_class_counts.reserve(detection_classes.size());
+        for (const DetectionClass& detection_class : detection_classes) {
+            detection_class_counts.push_back({
+                detection_class.id,
+                detection_class.name,
+                0});
+        }
     }
 
-    std::uint64_t total_detection_count = 0;
-    {
-        std::lock_guard<std::mutex> detection_lock(state.detection_mutex);
-        total_detection_count = static_cast<std::uint64_t>(state.latest_detections.size());
-        for (const Detection& detection : state.latest_detections) {
-            const auto count = std::find_if(
-                detection_class_counts.begin(),
-                detection_class_counts.end(),
-                [&detection](const DetectionClassCount& item) {
-                    return item.id == detection.cls;
+    const auto add_class = [&](int class_id, std::uint64_t amount = 1) {
+        auto count = std::find_if(
+            detection_class_counts.begin(),
+            detection_class_counts.end(),
+            [class_id](const DetectionClassCount& item) {
+                return item.id == class_id;
+            });
+        if (count == detection_class_counts.end()) {
+            const auto name = std::find_if(
+                detection_classes.begin(),
+                detection_classes.end(),
+                [class_id](const DetectionClass& item) {
+                    return item.id == class_id;
                 });
-            if (count != detection_class_counts.end()) {
-                ++count->count;
+            detection_class_counts.push_back({
+                class_id,
+                name != detection_classes.end()
+                    ? name->name
+                    : "class " + std::to_string(class_id),
+                amount});
+        } else {
+            count->count += amount;
+        }
+    };
+
+    std::uint64_t total_result_count = 0;
+    {
+        std::lock_guard<std::mutex> result_lock(state.result_mutex);
+        const VisionResult& result = state.latest_result;
+        if (task == VisionTask::Detection) {
+            total_result_count = result.detections.size();
+            for (const Detection& detection : result.detections) {
+                add_class(detection.cls);
             }
+        } else if (task == VisionTask::InstanceSegmentation) {
+            total_result_count = result.segmentations.size();
+            for (const InstanceSegmentation& segmentation :
+                 result.segmentations) {
+                add_class(segmentation.detection.cls);
+            }
+        } else if (task == VisionTask::PoseEstimation) {
+            total_result_count = result.poses.size();
+            for (const PoseEstimation& pose : result.poses) {
+                add_class(pose.detection.cls);
+            }
+        } else if (task == VisionTask::OrientedDetection) {
+            total_result_count = result.oriented_detections.size();
+            for (const OrientedDetection& detection :
+                 result.oriented_detections) {
+                add_class(detection.cls);
+            }
+        } else if (task == VisionTask::Classification) {
+            total_result_count = result.classifications.size();
+            for (const ClassificationScore& score : result.classifications) {
+                add_class(score.cls);
+            }
+        } else if (task == VisionTask::SemanticSegmentation &&
+                   !result.semantic_map.empty()) {
+            total_result_count = result.semantic_map.total();
+            for (int row = 0; row < result.semantic_map.rows; ++row) {
+                for (int column = 0;
+                     column < result.semantic_map.cols;
+                     ++column) {
+                    const int class_id = result.semantic_map.depth() == CV_8U
+                        ? result.semantic_map.at<unsigned char>(row, column)
+                        : result.semantic_map.at<int>(row, column);
+                    add_class(class_id);
+                }
+            }
+        } else if (task == VisionTask::DepthEstimation) {
+            total_result_count = result.depth_map.empty() ? 0 : 1;
         }
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
-    snapshot_.total_detection_count = total_detection_count;
+    snapshot_.total_result_count = total_result_count;
     snapshot_.detection_class_counts = std::move(detection_class_counts);
     snapshot_.draw_fps = draw_fps;
     snapshot_.average_draw_fps = average_draw_fps;

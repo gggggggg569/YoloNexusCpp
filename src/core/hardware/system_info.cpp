@@ -19,8 +19,12 @@ namespace {
 
 unsigned int ReadCpuFrequencyMhz() {
     HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
-            L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", 0, KEY_READ, &key) != ERROR_SUCCESS) {
+    if (RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+            0,
+            KEY_READ,
+            &key) != ERROR_SUCCESS) {
         return 0;
     }
     DWORD mhz = 0;
@@ -36,12 +40,19 @@ unsigned int CountPhysicalCores() {
     GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &bytes);
     if (bytes == 0) return 0;
     std::vector<unsigned char> buffer(bytes);
-    if (!GetLogicalProcessorInformationEx(RelationProcessorCore,
-            reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buffer.data()), &bytes)) return 0;
+    if (!GetLogicalProcessorInformationEx(
+            RelationProcessorCore,
+            reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(
+                buffer.data()),
+            &bytes)) {
+        return 0;
+    }
     unsigned int count = 0;
     DWORD offset = 0;
     while (offset < bytes) {
-        const auto* entry = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buffer.data() + offset);
+        const auto* entry = reinterpret_cast<
+            const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(
+                buffer.data() + offset);
         if (entry->Relationship == RelationProcessorCore) ++count;
         if (entry->Size == 0) break;
         offset += entry->Size;

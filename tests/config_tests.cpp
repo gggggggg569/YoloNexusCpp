@@ -69,6 +69,14 @@ int main() {
             "input_w: 640\n"
             "input_h: 384\n"
             "classes: \"0:person, 2:car\"\n"
+            "tracking: on\n"
+            "tracking_buffer: 45\n"
+            "tracking_history: 20\n"
+            "confidence: 0.25\n"
+            "nms_threshold: 0.60\n"
+            "mask_threshold: 0.40\n"
+            "mask_alpha: 0.30\n"
+            "top_k: 3\n"
             "draw_fps: 120\n"
             "inference_fps: 30\n"
             "out_w: 1280\n"
@@ -100,12 +108,35 @@ int main() {
             "Output resolution was not parsed.");
         Require(settings.source_id.empty(),
             "Capture source must be selected interactively.");
+        Require(settings.tracking_enabled &&
+                settings.tracking_buffer_frames == 45 &&
+                settings.tracking_history_points == 20,
+            "Tracking settings were not parsed.");
+        Require(settings.confidence_threshold == 0.25f &&
+                settings.nms_threshold == 0.60f &&
+                settings.mask_threshold == 0.40f &&
+                settings.mask_alpha == 0.30f,
+            "Postprocessing settings were not parsed.");
+        Require(settings.classification_top_k == 3,
+            "Classification Top-K was not parsed.");
 
         auto unrestricted_resolution = settings;
         unrestricted_resolution.source_id = "monitor:test";
         unrestricted_resolution.input_width = 16;
         unrestricted_resolution.input_height = 8192;
         yolo_nexus::ValidateSettings(unrestricted_resolution);
+
+        auto invalid_postprocessing = unrestricted_resolution;
+        invalid_postprocessing.mask_alpha = 1.1f;
+        RequireThrows(
+            [&] { yolo_nexus::ValidateSettings(invalid_postprocessing); },
+            "Invalid mask opacity must be rejected.");
+
+        auto invalid_tracking = unrestricted_resolution;
+        invalid_tracking.tracking_history_points = 0;
+        RequireThrows(
+            [&] { yolo_nexus::ValidateSettings(invalid_tracking); },
+            "Invalid tracking history must be rejected.");
 
         WriteText(config_path, "model_path: model.onnx\n");
         RequireThrows([&] { static_cast<void>(yolo_nexus::LoadConfigFile(config_path)); },

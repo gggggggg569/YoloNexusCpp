@@ -10,9 +10,10 @@ namespace yolo_nexus {
 
 void DrawOverlay(
     cv::Mat& frame,
-    const std::vector<Detection>& detections,
+    const VisionResult& result,
     int input_width,
     int input_height,
-    const std::vector<DetectionClass>& detection_classes);
+    const std::vector<DetectionClass>& detection_classes,
+    float mask_alpha);
 
 }
