@@ -16,6 +16,7 @@
         "strategy": "set"
       },
       "cacheVariables": {
+        "VCPKG_INSTALLED_DIR": "${sourceDir}/vcpkg_installed",
         "VCPKG_TARGET_TRIPLET": "x64-windows",
         "BUILD_TESTING": "ON"
       },

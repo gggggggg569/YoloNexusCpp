@@ -67,12 +67,12 @@
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DisableSpecificWarnings>4864;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <PreprocessorDefinitions>UNICODE;_UNICODE;ORT_API_MANUAL_INIT;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)src\app;$(YoloVcpkgInstalledDir)$(VcpkgTriplet)\include;$(YoloVcpkgInstalledDir)$(VcpkgTriplet)\include\opencv4;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(YoloVcpkgInstalledDir)$(VcpkgTriplet)\include;$(YoloVcpkgInstalledDir)$(VcpkgTriplet)\include\opencv4;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <AdditionalLibraryDirectories>$(YoloVcpkgInstalledDir)$(VcpkgTriplet)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>d3d11.lib;dxgi.lib;d3dcompiler.lib;gdi32.lib;user32.lib;ole32.lib;strmiids.lib;winmm.lib;pdh.lib;psapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;dxgi.lib;d3dcompiler.lib;gdi32.lib;user32.lib;ole32.lib;dwmapi.lib;windowsapp.lib;strmiids.lib;winmm.lib;pdh.lib;psapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>copy /Y "$(VcpkgRuntimeDir)\*.dll" "$(TargetDir)" &gt;nul
@@ -80,8 +80,7 @@ if not exist "$(TargetDir)runtimes\directml" mkdir "$(TargetDir)runtimes\directm
 copy /Y "$(VcpkgRuntimeDir)\onnxruntime.dll" "$(TargetDir)runtimes\directml\onnxruntime.dll" &gt;nul
 copy /Y "$(VcpkgRuntimeDir)\onnxruntime_providers_shared.dll" "$(TargetDir)runtimes\directml\onnxruntime_providers_shared.dll" &gt;nul
 copy /Y "$(VcpkgRuntimeDir)\DirectML.dll" "$(TargetDir)runtimes\directml\DirectML.dll" &gt;nul
-copy /Y "$(ProjectDir)config.txt" "$(TargetDir)config.txt" &gt;nul
-if exist "$(ProjectDir)best4k.onnx" copy /Y "$(ProjectDir)best4k.onnx" "$(TargetDir)best4k.onnx" &gt;nul</Command>
+if not exist "$(TargetDir)config.txt" copy /Y "$(ProjectDir)config.txt" "$(TargetDir)config.txt" &gt;nul</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
 
@@ -110,92 +109,110 @@ if exist "$(ProjectDir)best4k.onnx" copy /Y "$(ProjectDir)best4k.onnx" "$(Target
   </ItemDefinitionGroup>
 
   <ItemGroup>
-    <ClCompile Include="src\app\console_app.cpp" />
-    <ClCompile Include="src\app\console_dashboard.cpp" />
-    <ClCompile Include="src\app\main.cpp" />
-    <ClCompile Include="src\application\app_settings.cpp" />
-    <ClCompile Include="src\application\config_file.cpp" />
-    <ClCompile Include="src\application\runtime_controller.cpp" />
-    <ClCompile Include="src\core\capture\camera_capture.cpp" />
-    <ClCompile Include="src\core\capture\screen_capture.cpp" />
-    <ClCompile Include="src\core\capture\source_catalog.cpp" />
-    <ClCompile Include="src\core\capture\window_capture.cpp" />
-    <ClCompile Include="src\core\display\d3d_display.cpp" />
-    <ClCompile Include="src\core\display\preview_window.cpp" />
-    <ClCompile Include="src\core\hardware\cpu_monitor.cpp" />
-    <ClCompile Include="src\core\hardware\gpu_monitor.cpp" />
-    <ClCompile Include="src\core\hardware\memory_monitor.cpp" />
-    <ClCompile Include="src\core\hardware\system_info.cpp" />
-    <ClCompile Include="src\core\inference\amd_neural_runner.cpp" />
-    <ClCompile Include="src\core\inference\class_metadata.cpp" />
-    <ClCompile Include="src\core\inference\input_preprocessing.cpp" />
-    <ClCompile Include="src\core\inference\onnxruntime_loader.cpp" />
-    <ClCompile Include="src\core\inference\yolo_inference.cpp" />
-    <ClCompile Include="src\core\inference\yolo_postprocessor.cpp" />
-    <ClCompile Include="src\core\overlay\overlay.cpp" />
-    <ClCompile Include="src\core\pipeline\fps_statistics.cpp" />
-    <ClCompile Include="src\core\pipeline\workers.cpp" />
-    <ClCompile Include="src\core\platform\utf8.cpp" />
-    <ClCompile Include="src\core\timing.cpp" />
-    <ClCompile Include="src\core\tracking\byte_tracker.cpp" />
-    <ClCompile Include="src\core\vision_task.cpp" />
+    <ClCompile Include="src\application\PreviewRenderer.cpp" />
+    <ClCompile Include="src\application\RuntimeController.cpp" />
+    <ClCompile Include="src\application\RuntimeTelemetry.cpp" />
+    <ClCompile Include="src\config\AppSettings.cpp" />
+    <ClCompile Include="src\config\ConfigFile.cpp" />
+    <ClCompile Include="src\console\ConsoleApp.cpp" />
+    <ClCompile Include="src\console\ConsoleDashboard.cpp" />
+    <ClCompile Include="src\console\SourceSelection.cpp" />
+    <ClCompile Include="src\core\Timing.cpp" />
+    <ClCompile Include="src\core\VisionTask.cpp" />
+    <ClCompile Include="src\core\capture\CameraCapture.cpp" />
+    <ClCompile Include="src\core\capture\ScreenCapture.cpp" />
+    <ClCompile Include="src\core\capture\SourceCatalog.cpp" />
+    <ClCompile Include="src\core\capture\WindowCapture.cpp" />
+    <ClCompile Include="src\core\display\D3DDisplay.cpp" />
+    <ClCompile Include="src\core\display\PreviewWindow.cpp" />
+    <ClCompile Include="src\core\hardware\CpuMonitor.cpp" />
+    <ClCompile Include="src\core\hardware\GpuMonitor.cpp" />
+    <ClCompile Include="src\core\hardware\MemoryMonitor.cpp" />
+    <ClCompile Include="src\core\hardware\SystemInfo.cpp" />
+    <ClCompile Include="src\core\inference\ClassMetadata.cpp" />
+    <ClCompile Include="src\core\inference\DirectMlSession.cpp" />
+    <ClCompile Include="src\core\inference\InputPreprocessing.cpp" />
+    <ClCompile Include="src\core\inference\ModelMetadata.cpp" />
+    <ClCompile Include="src\core\inference\OnnxRuntimeLoader.cpp" />
+    <ClCompile Include="src\core\inference\YoloInference.cpp" />
+    <ClCompile Include="src\core\inference\postprocessing\Classification.cpp" />
+    <ClCompile Include="src\core\inference\postprocessing\MapDecoders.cpp" />
+    <ClCompile Include="src\core\inference\postprocessing\YoloPostprocessor.cpp" />
+    <ClCompile Include="src\core\overlay\Overlay.cpp" />
+    <ClCompile Include="src\core\pipeline\FpsStatistics.cpp" />
+    <ClCompile Include="src\core\pipeline\Workers.cpp" />
+    <ClCompile Include="src\core\platform\Utf8.cpp" />
+    <ClCompile Include="src\core\tracking\ByteTracker.cpp" />
+    <ClCompile Include="src\main.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\app\console_app.h" />
-    <ClInclude Include="src\app\console_dashboard.h" />
-    <ClInclude Include="src\application\app_settings.h" />
-    <ClInclude Include="src\application\config_file.h" />
-    <ClInclude Include="src\application\runtime_controller.h" />
-    <ClInclude Include="src\application\runtime_snapshot.h" />
-    <ClInclude Include="src\core\capture\camera_capture.h" />
-    <ClInclude Include="src\core\capture\capture_source.h" />
-    <ClInclude Include="src\core\capture\screen_capture.h" />
-    <ClInclude Include="src\core\capture\source_catalog.h" />
-    <ClInclude Include="src\core\capture\window_capture.h" />
-    <ClInclude Include="src\core\display\d3d_display.h" />
-    <ClInclude Include="src\core\display\preview_window.h" />
-    <ClInclude Include="src\core\ema.h" />
-    <ClInclude Include="src\core\hardware\cpu_monitor.h" />
-    <ClInclude Include="src\core\hardware\gpu_monitor.h" />
-    <ClInclude Include="src\core\hardware\memory_monitor.h" />
-    <ClInclude Include="src\core\hardware\system_info.h" />
-    <ClInclude Include="src\core\inference\amd_neural_runner.h" />
-    <ClInclude Include="src\core\inference\class_metadata.h" />
-    <ClInclude Include="src\core\inference\input_preprocessing.h" />
-    <ClInclude Include="src\core\inference\onnxruntime_loader.h" />
-    <ClInclude Include="src\core\inference\yolo_inference.h" />
-    <ClInclude Include="src\core\inference\yolo_postprocessor.h" />
-    <ClInclude Include="src\core\overlay\overlay.h" />
-    <ClInclude Include="src\core\pipeline\fps_statistics.h" />
-    <ClInclude Include="src\core\pipeline\pipeline_state.h" />
-    <ClInclude Include="src\core\pipeline\workers.h" />
-    <ClInclude Include="src\core\platform\utf8.h" />
-    <ClInclude Include="src\core\timing.h" />
-    <ClInclude Include="src\core\tracking\byte_tracker.h" />
-    <ClInclude Include="src\core\types.h" />
-    <ClInclude Include="src\core\vision_task.h" />
+    <ClInclude Include="src\application\PreviewRenderer.hpp" />
+    <ClInclude Include="src\application\RuntimeController.hpp" />
+    <ClInclude Include="src\application\RuntimeSnapshot.hpp" />
+    <ClInclude Include="src\config\AppSettings.hpp" />
+    <ClInclude Include="src\config\ConfigFile.hpp" />
+    <ClInclude Include="src\console\ConsoleApp.hpp" />
+    <ClInclude Include="src\console\ConsoleDashboard.hpp" />
+    <ClInclude Include="src\console\SourceSelection.hpp" />
+    <ClInclude Include="src\core\Ema.hpp" />
+    <ClInclude Include="src\core\Timing.hpp" />
+    <ClInclude Include="src\core\Types.hpp" />
+    <ClInclude Include="src\core\VisionTask.hpp" />
+    <ClInclude Include="src\core\capture\CameraCapture.hpp" />
+    <ClInclude Include="src\core\capture\CaptureReadback.hpp" />
+    <ClInclude Include="src\core\capture\CaptureSource.hpp" />
+    <ClInclude Include="src\core\capture\ScreenCapture.hpp" />
+    <ClInclude Include="src\core\capture\SourceCatalog.hpp" />
+    <ClInclude Include="src\core\capture\WindowCapture.hpp" />
+    <ClInclude Include="src\core\display\D3DDisplay.hpp" />
+    <ClInclude Include="src\core\display\PreviewWindow.hpp" />
+    <ClInclude Include="src\core\hardware\CpuMonitor.hpp" />
+    <ClInclude Include="src\core\hardware\GpuMonitor.hpp" />
+    <ClInclude Include="src\core\hardware\MemoryMonitor.hpp" />
+    <ClInclude Include="src\core\hardware\SystemInfo.hpp" />
+    <ClInclude Include="src\core\inference\ClassMetadata.hpp" />
+    <ClInclude Include="src\core\inference\DirectMlSession.hpp" />
+    <ClInclude Include="src\core\inference\InputPreprocessing.hpp" />
+    <ClInclude Include="src\core\inference\ModelMetadata.hpp" />
+    <ClInclude Include="src\core\inference\OnnxRuntimeLoader.hpp" />
+    <ClInclude Include="src\core\inference\YoloInference.hpp" />
+    <ClInclude Include="src\core\inference\postprocessing\YoloPostprocessor.hpp" />
+    <ClInclude Include="src\core\overlay\Overlay.hpp" />
+    <ClInclude Include="src\core\pipeline\FpsStatistics.hpp" />
+    <ClInclude Include="src\core\pipeline\PipelineState.hpp" />
+    <ClInclude Include="src\core\pipeline\Workers.hpp" />
+    <ClInclude Include="src\core\platform\Startup.hpp" />
+    <ClInclude Include="src\core\platform\Utf8.hpp" />
+    <ClInclude Include="src\core\tracking\ByteTracker.hpp" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="README.md" />
-    <None Include="MODEL_COMPATIBILITY.md" />
+    <None Include=".clang-format" />
+    <None Include=".editorconfig" />
+    <None Include=".gitignore" />
     <None Include="CMakeLists.txt" />
-    <None Include="CMakePresets.json" />
     <None Include="config.txt" />
+    <None Include="scripts\DeployConfig.cmake" />
+    <None Include="scripts\count_lines.ps1" />
+    <None Include="tests\ByteTrackerTests.cpp" />
+    <None Include="tests\CaptureRateTests.cpp" />
+    <None Include="tests\ConfigTests.cpp" />
+    <None Include="tests\FpsStatisticsTests.cpp" />
+    <None Include="tests\InferenceBenchmark.cpp" />
+    <None Include="tests\InputPreprocessingTests.cpp" />
+    <None Include="tests\OnnxRuntimeLoaderTests.cpp" />
+    <None Include="tests\OverlayTests.cpp" />
+    <None Include="tests\RuntimeTests.cpp" />
+    <None Include="tests\SourceCatalogTests.cpp" />
+    <None Include="tests\TestImage.hpp" />
+    <None Include="tests\YoloModelCompatibilityTests.cpp" />
+    <None Include="tests\YoloPostprocessorTests.cpp" />
+    <None Include="README.md" />
+    <None Include="CMakePresets.json" />
     <None Include="vcpkg.json" />
     <None Include="vcpkg-configuration.json" />
     <None Include="ports\onnxruntime-directml\portfile.cmake" />
     <None Include="ports\onnxruntime-directml\vcpkg.json" />
-    <None Include="tests\config_tests.cpp" />
-    <None Include="tests\byte_tracker_tests.cpp" />
-    <None Include="tests\fps_statistics_tests.cpp" />
-    <None Include="tests\inference_benchmark.cpp" />
-    <None Include="tests\input_preprocessing_tests.cpp" />
-    <None Include="tests\onnxruntime_loader_tests.cpp" />
-    <None Include="tests\source_catalog_tests.cpp" />
-    <None Include="tests\yolo_model_compatibility_tests.cpp" />
-    <None Include="tests\yolo_postprocessor_tests.cpp" />
   </ItemGroup>
-
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CheckProjectDependencies" BeforeTargets="ClCompile">
     <Error

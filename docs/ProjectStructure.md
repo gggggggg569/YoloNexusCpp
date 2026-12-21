@@ -1,0 +1,92 @@
+# Дерево и назначение файлов
+
+Список собственных единиц трансляции и заголовков. Подробные ссылки на документы находятся в [оглавлении](README.md). CMake ищет src/**/*.cpp, исключает main из библиотеки и перечисляет тесты явно. В Visual Studio добавьте файлы и в проект, и в filters.
+
+- [src/application/PreviewRenderer.cpp](../src/application/PreviewRenderer.cpp) — Отображение результата на соответствующем кадре.
+- [src/application/PreviewRenderer.hpp](../src/application/PreviewRenderer.hpp) — Отображение результата на соответствующем кадре.
+- [src/application/RuntimeController.cpp](../src/application/RuntimeController.cpp) — Управление сеансом.
+- [src/application/RuntimeController.hpp](../src/application/RuntimeController.hpp) — Управление сеансом.
+- [src/application/RuntimeSnapshot.hpp](../src/application/RuntimeSnapshot.hpp) — Состояние для консоли.
+- [src/application/RuntimeTelemetry.cpp](../src/application/RuntimeTelemetry.cpp) — Сбор показателей сеанса и подсчёт результатов по классам.
+- [src/config/AppSettings.cpp](../src/config/AppSettings.cpp) — Проверка настроек.
+- [src/config/AppSettings.hpp](../src/config/AppSettings.hpp) — Проверка настроек.
+- [src/config/ConfigFile.cpp](../src/config/ConfigFile.cpp) — Разбор файла.
+- [src/config/ConfigFile.hpp](../src/config/ConfigFile.hpp) — Разбор файла.
+- [src/console/ConsoleApp.cpp](../src/console/ConsoleApp.cpp) — Консоль и запуск.
+- [src/console/ConsoleApp.hpp](../src/console/ConsoleApp.hpp) — Консоль и запуск.
+- [src/console/ConsoleDashboard.cpp](../src/console/ConsoleDashboard.cpp) — Вывод панели.
+- [src/console/ConsoleDashboard.hpp](../src/console/ConsoleDashboard.hpp) — Вывод панели.
+- [src/console/SourceSelection.cpp](../src/console/SourceSelection.cpp) — Интерактивный выбор источника изображения.
+- [src/console/SourceSelection.hpp](../src/console/SourceSelection.hpp) — Интерактивный выбор источника изображения.
+- [src/core/Ema.hpp](../src/core/Ema.hpp) — Экспоненциальное сглаживание.
+- [src/core/Timing.cpp](../src/core/Timing.cpp) — Ожидание дедлайна.
+- [src/core/Timing.hpp](../src/core/Timing.hpp) — Ожидание дедлайна.
+- [src/core/Types.hpp](../src/core/Types.hpp) — Модель данных.
+- [src/core/VisionTask.cpp](../src/core/VisionTask.cpp) — Выбор задачи.
+- [src/core/VisionTask.hpp](../src/core/VisionTask.hpp) — Выбор задачи.
+- [src/core/capture/CameraCapture.cpp](../src/core/capture/CameraCapture.cpp) — Камера OpenCV.
+- [src/core/capture/CameraCapture.hpp](../src/core/capture/CameraCapture.hpp) — Камера OpenCV.
+- [src/core/capture/CaptureReadback.hpp](../src/core/capture/CaptureReadback.hpp) — Чтение GPU.
+- [src/core/capture/CaptureSource.hpp](../src/core/capture/CaptureSource.hpp) — Контракт источника.
+- [src/core/capture/ScreenCapture.cpp](../src/core/capture/ScreenCapture.cpp) — Монитор DXGI.
+- [src/core/capture/ScreenCapture.hpp](../src/core/capture/ScreenCapture.hpp) — Монитор DXGI.
+- [src/core/capture/SourceCatalog.cpp](../src/core/capture/SourceCatalog.cpp) — Перечень и фабрика.
+- [src/core/capture/SourceCatalog.hpp](../src/core/capture/SourceCatalog.hpp) — Перечень и фабрика.
+- [src/core/capture/WindowCapture.cpp](../src/core/capture/WindowCapture.cpp) — Клиентская область WGC.
+- [src/core/capture/WindowCapture.hpp](../src/core/capture/WindowCapture.hpp) — Клиентская область WGC.
+- [src/core/display/D3DDisplay.cpp](../src/core/display/D3DDisplay.cpp) — Представление D3D11.
+- [src/core/display/D3DDisplay.hpp](../src/core/display/D3DDisplay.hpp) — Представление D3D11.
+- [src/core/display/PreviewWindow.cpp](../src/core/display/PreviewWindow.cpp) — Окно Win32.
+- [src/core/display/PreviewWindow.hpp](../src/core/display/PreviewWindow.hpp) — Окно Win32.
+- [src/core/hardware/CpuMonitor.cpp](../src/core/hardware/CpuMonitor.cpp) — Загрузка CPU.
+- [src/core/hardware/CpuMonitor.hpp](../src/core/hardware/CpuMonitor.hpp) — Загрузка CPU.
+- [src/core/hardware/GpuMonitor.cpp](../src/core/hardware/GpuMonitor.cpp) — Загрузка GPU.
+- [src/core/hardware/GpuMonitor.hpp](../src/core/hardware/GpuMonitor.hpp) — Загрузка GPU.
+- [src/core/hardware/MemoryMonitor.cpp](../src/core/hardware/MemoryMonitor.cpp) — Память процесса.
+- [src/core/hardware/MemoryMonitor.hpp](../src/core/hardware/MemoryMonitor.hpp) — Память процесса.
+- [src/core/hardware/SystemInfo.cpp](../src/core/hardware/SystemInfo.cpp) — Параметры оборудования.
+- [src/core/hardware/SystemInfo.hpp](../src/core/hardware/SystemInfo.hpp) — Параметры оборудования.
+- [src/core/inference/ClassMetadata.cpp](../src/core/inference/ClassMetadata.cpp) — Словарь классов.
+- [src/core/inference/ClassMetadata.hpp](../src/core/inference/ClassMetadata.hpp) — Словарь классов.
+- [src/core/inference/DirectMlSession.cpp](../src/core/inference/DirectMlSession.cpp) — Сессия DirectML.
+- [src/core/inference/DirectMlSession.hpp](../src/core/inference/DirectMlSession.hpp) — Сессия DirectML.
+- [src/core/inference/InputPreprocessing.cpp](../src/core/inference/InputPreprocessing.cpp) — Подготовка входа.
+- [src/core/inference/InputPreprocessing.hpp](../src/core/inference/InputPreprocessing.hpp) — Подготовка входа.
+- [src/core/inference/ModelMetadata.cpp](../src/core/inference/ModelMetadata.cpp) — Интерпретация метаданных ONNX.
+- [src/core/inference/ModelMetadata.hpp](../src/core/inference/ModelMetadata.hpp) — Интерпретация метаданных ONNX.
+- [src/core/inference/OnnxRuntimeLoader.cpp](../src/core/inference/OnnxRuntimeLoader.cpp) — Привязка ORT.
+- [src/core/inference/OnnxRuntimeLoader.hpp](../src/core/inference/OnnxRuntimeLoader.hpp) — Привязка ORT.
+- [src/core/inference/YoloInference.cpp](../src/core/inference/YoloInference.cpp) — Инференс ONNX.
+- [src/core/inference/YoloInference.hpp](../src/core/inference/YoloInference.hpp) — Инференс ONNX.
+- [src/core/inference/postprocessing/Classification.cpp](../src/core/inference/postprocessing/Classification.cpp) — Нормализация оценок и выбор классов.
+- [src/core/inference/postprocessing/MapDecoders.cpp](../src/core/inference/postprocessing/MapDecoders.cpp) — Декодирование масок, семантических меток и глубины.
+- [src/core/inference/postprocessing/YoloPostprocessor.cpp](../src/core/inference/postprocessing/YoloPostprocessor.cpp) — Декодирование тензоров.
+- [src/core/inference/postprocessing/YoloPostprocessor.hpp](../src/core/inference/postprocessing/YoloPostprocessor.hpp) — Декодирование тензоров.
+- [src/core/overlay/Overlay.cpp](../src/core/overlay/Overlay.cpp) — Наложение результатов.
+- [src/core/overlay/Overlay.hpp](../src/core/overlay/Overlay.hpp) — Наложение результатов.
+- [src/core/pipeline/FpsStatistics.cpp](../src/core/pipeline/FpsStatistics.cpp) — Оценка частот.
+- [src/core/pipeline/FpsStatistics.hpp](../src/core/pipeline/FpsStatistics.hpp) — Оценка частот.
+- [src/core/pipeline/PipelineState.hpp](../src/core/pipeline/PipelineState.hpp) — Почтовый ящик последнего кадра.
+- [src/core/pipeline/Workers.cpp](../src/core/pipeline/Workers.cpp) — Циклы обработки.
+- [src/core/pipeline/Workers.hpp](../src/core/pipeline/Workers.hpp) — Циклы обработки.
+- [src/core/platform/Startup.hpp](../src/core/platform/Startup.hpp) — Управление COM, разрешением таймера и путём запуска.
+- [src/core/platform/Utf8.cpp](../src/core/platform/Utf8.cpp) — Пути Unicode.
+- [src/core/platform/Utf8.hpp](../src/core/platform/Utf8.hpp) — Пути Unicode.
+- [src/core/tracking/ByteTracker.cpp](../src/core/tracking/ByteTracker.cpp) — Двухпроходное сопоставление.
+- [src/core/tracking/ByteTracker.hpp](../src/core/tracking/ByteTracker.hpp) — Двухпроходное сопоставление.
+- [src/main.cpp](../src/main.cpp) — Загрузка настроек, выбор источника и запуск сеанса.
+- [tests/ByteTrackerTests.cpp](../tests/ByteTrackerTests.cpp) — Проверка трекера.
+- [tests/CaptureRateTests.cpp](../tests/CaptureRateTests.cpp) — Доставка и частота.
+- [tests/ConfigTests.cpp](../tests/ConfigTests.cpp) — Проверка парсера.
+- [tests/FpsStatisticsTests.cpp](../tests/FpsStatisticsTests.cpp) — Проверка статистики.
+- [tests/InferenceBenchmark.cpp](../tests/InferenceBenchmark.cpp) — Замер модели.
+- [tests/InputPreprocessingTests.cpp](../tests/InputPreprocessingTests.cpp) — Проверка входного тензора.
+- [tests/OnnxRuntimeLoaderTests.cpp](../tests/OnnxRuntimeLoaderTests.cpp) — Проверка DLL.
+- [tests/OverlayTests.cpp](../tests/OverlayTests.cpp) — Пиксельные проверки.
+- [tests/RuntimeTests.cpp](../tests/RuntimeTests.cpp) — Проверка остановки и конечных состояний.
+- [tests/SourceCatalogTests.cpp](../tests/SourceCatalogTests.cpp) — Проверка захвата.
+- [tests/TestImage.hpp](../tests/TestImage.hpp) — Декодирование WIC.
+- [tests/YoloModelCompatibilityTests.cpp](../tests/YoloModelCompatibilityTests.cpp) — Совместимость моделей.
+- [tests/YoloPostprocessorTests.cpp](../tests/YoloPostprocessorTests.cpp) — Проверка декодеров.
+
+В корне находятся README, лицензия, шаблон config.txt, профили CMake, решение и проект Visual Studio, настройки форматтера и манифесты vcpkg. ports содержит рецепт ORT. scripts/DeployConfig.cmake сохраняет локальную конфигурацию, scripts/count_lines.ps1 считает строки исходников и тестов. Каталоги build, out и vcpkg_installed создаются локально.

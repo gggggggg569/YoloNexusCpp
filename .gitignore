@@ -1,0 +1,13 @@
+/build/
+/out/
+/vcpkg_installed/
+/.vs/
+/.cache/
+/CMakeUserPresets.json
+*.user
+*.onnx
+*.onnx.data
+*.pdb
+*.zip
+*.log
+/config.local.txt

@@ -43,13 +43,12 @@ file(GLOB_RECURSE YOLO_NEXUS_LIBRARY_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
 list(REMOVE_ITEM YOLO_NEXUS_LIBRARY_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
 )
 
 add_library(yolo_nexus_lib STATIC ${YOLO_NEXUS_LIBRARY_SOURCES})
 target_include_directories(yolo_nexus_lib PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
     "${ONNXRUNTIME_INCLUDE_DIR}"
 )
 target_compile_definitions(yolo_nexus_lib PUBLIC
@@ -66,6 +65,8 @@ target_link_libraries(yolo_nexus_lib PUBLIC
     gdi32
     user32
     ole32
+    dwmapi
+    windowsapp
     strmiids
     winmm
     pdh
@@ -78,7 +79,7 @@ if(MSVC)
     )
 endif()
 
-add_executable(YoloNexusCpp "src/app/main.cpp")
+add_executable(YoloNexusCpp "src/main.cpp")
 target_link_libraries(YoloNexusCpp PRIVATE yolo_nexus_lib)
 
 set(DIRECTML_RUNTIME_DIR
@@ -100,35 +101,41 @@ endfunction()
 
 deploy_directml_runtime(YoloNexusCpp)
 
-foreach(asset IN ITEMS config.txt best4k.onnx)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${asset}")
-        add_custom_command(TARGET YoloNexusCpp POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/${asset}"
-                "$<TARGET_FILE_DIR:YoloNexusCpp>/${asset}"
-            VERBATIM
-        )
-    endif()
-endforeach()
+add_custom_command(TARGET YoloNexusCpp POST_BUILD
+    COMMAND "${CMAKE_COMMAND}"
+        "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/config.txt"
+        "-DDESTINATION=$<TARGET_FILE_DIR:YoloNexusCpp>/config.txt"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/DeployConfig.cmake"
+    VERBATIM
+)
 
 if(BUILD_TESTING)
+    add_executable(inference_benchmark tests/InferenceBenchmark.cpp)
+    target_link_libraries(inference_benchmark PRIVATE yolo_nexus_lib windowscodecs)
+    deploy_directml_runtime(inference_benchmark)
+
     function(add_yolo_test name source)
         add_executable(${name} "${source}")
         target_link_libraries(${name} PRIVATE yolo_nexus_lib)
         add_test(NAME ${name} COMMAND $<TARGET_FILE:${name}>)
     endfunction()
 
-    add_yolo_test(config_tests tests/config_tests.cpp)
-    add_yolo_test(fps_statistics_tests tests/fps_statistics_tests.cpp)
-    add_yolo_test(input_preprocessing_tests tests/input_preprocessing_tests.cpp)
-    add_yolo_test(source_catalog_tests tests/source_catalog_tests.cpp)
-    add_yolo_test(byte_tracker_tests tests/byte_tracker_tests.cpp)
+    add_yolo_test(runtime_tests tests/RuntimeTests.cpp)
+    set_tests_properties(runtime_tests PROPERTIES TIMEOUT 15)
+    add_yolo_test(overlay_tests tests/OverlayTests.cpp)
+    add_yolo_test(config_tests tests/ConfigTests.cpp)
+    add_yolo_test(fps_statistics_tests tests/FpsStatisticsTests.cpp)
+    add_yolo_test(input_preprocessing_tests tests/InputPreprocessingTests.cpp)
+    add_yolo_test(source_catalog_tests tests/SourceCatalogTests.cpp)
+    add_yolo_test(capture_rate_tests tests/CaptureRateTests.cpp)
+    deploy_directml_runtime(capture_rate_tests)
+    add_yolo_test(byte_tracker_tests tests/ByteTrackerTests.cpp)
     add_yolo_test(
         yolo_postprocessor_tests
-        tests/yolo_postprocessor_tests.cpp
+        tests/YoloPostprocessorTests.cpp
     )
 
-    add_executable(onnxruntime_loader_tests tests/onnxruntime_loader_tests.cpp)
+    add_executable(onnxruntime_loader_tests tests/OnnxRuntimeLoaderTests.cpp)
     target_link_libraries(onnxruntime_loader_tests PRIVATE yolo_nexus_lib)
     deploy_directml_runtime(onnxruntime_loader_tests)
     add_test(
@@ -138,11 +145,11 @@ if(BUILD_TESTING)
 
     add_executable(
         yolo_model_compatibility_tests
-        tests/yolo_model_compatibility_tests.cpp
+        tests/YoloModelCompatibilityTests.cpp
     )
     target_link_libraries(
         yolo_model_compatibility_tests
-        PRIVATE yolo_nexus_lib
+        PRIVATE yolo_nexus_lib windowscodecs
     )
     deploy_directml_runtime(yolo_model_compatibility_tests)
 endif()

@@ -1,0 +1,15 @@
+root = true
+
+[{src,tests}/**/*.{cpp,h,hpp}]
+charset = utf-8
+indent_style = space
+indent_size = 4
+tab_width = 4
+max_line_length = 100
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[docs/**/*.md]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = false
